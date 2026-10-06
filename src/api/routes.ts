@@ -1,19 +1,34 @@
 /**
  * Madox Agricultural Transaction & Intelligence Platform (MATIP)
- * Native REST API Server
+ * Native REST API & Web Server
  * (c) Madox Consulting Ltd. All Rights Reserved.
  *
- * Exposes core platform endpoints using built-in node:http.
+ * Exposes core platform endpoints and Web UI using built-in node:http.
  */
 
 import http from 'node:http';
 import { MatipRepository } from '../database/in-memory-store.ts';
 import { ProcurementService } from '../services/procurement-service.ts';
 import { FinancingService } from '../services/financing-service.ts';
+import { AuthService } from '../services/auth-service.ts';
+import { ProfileService } from '../services/profile-service.ts';
+import { DashboardService } from '../services/dashboard-service.ts';
+import {
+  renderHomePage,
+  renderRegisterPage,
+  renderOtpPage,
+  renderLoginPage,
+  renderForgotPasswordPage,
+  renderProfilePage,
+  renderDashboardPage
+} from '../ui/pages.ts';
 
 export function createServer(repo: MatipRepository, platformTreasuryPartyId: string): http.Server {
   const procurementService = new ProcurementService(repo, platformTreasuryPartyId);
   const financingService = new FinancingService(repo);
+  const authService = new AuthService(repo);
+  const profileService = new ProfileService(repo);
+  const dashboardService = new DashboardService(repo);
 
   return http.createServer(async (req, res) => {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
@@ -24,8 +39,71 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
       res.end(JSON.stringify(data));
     };
 
+    const sendHtml = (status: number, html: string) => {
+      res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(html);
+    };
+
+    const readBody = async () => {
+      let body = '';
+      for await (const chunk of req) {
+        body += chunk;
+      }
+      return JSON.parse(body || '{}');
+    };
+
+    // Helper: resolve user from Authorization header
+    const getAuthUser = () => {
+      const authHeader = req.headers.authorization;
+      if (!authHeader || !authHeader.startsWith('Bearer ')) return undefined;
+      const token = authHeader.substring(7);
+      const session = authService.validateSession(token);
+      if (!session) return undefined;
+      return repo.getUser(session.userId);
+    };
+
     try {
-      // 1. Health & Audit Status
+      // ==========================================
+      // HTML WEB PAGES (SECTION 6, 7, 8)
+      // ==========================================
+      if (method === 'GET' && url.pathname === '/') {
+        return sendHtml(200, renderHomePage());
+      }
+      if (method === 'GET' && url.pathname === '/register') {
+        return sendHtml(200, renderRegisterPage());
+      }
+      if (method === 'GET' && url.pathname === '/verify-otp') {
+        return sendHtml(200, renderOtpPage());
+      }
+      if (method === 'GET' && url.pathname === '/login') {
+        return sendHtml(200, renderLoginPage());
+      }
+      if (method === 'GET' && url.pathname === '/forgot-password') {
+        return sendHtml(200, renderForgotPasswordPage());
+      }
+      if (method === 'GET' && url.pathname === '/profile') {
+        const user = getAuthUser();
+        // If not authenticated via header, show first active user or sample profile
+        const sampleUserId = user ? user.userId : (Array.from((repo as any).users.keys())[0] as string);
+        if (sampleUserId) {
+          const profile = profileService.getUserProfile(sampleUserId);
+          return sendHtml(200, renderProfilePage(profile));
+        }
+        return sendHtml(200, renderLoginPage());
+      }
+      if (method === 'GET' && url.pathname === '/dashboard') {
+        const user = getAuthUser();
+        const sampleUserId = user ? user.userId : (Array.from((repo as any).users.keys())[0] as string);
+        if (sampleUserId) {
+          const dashboard = dashboardService.getDashboard(sampleUserId);
+          return sendHtml(200, renderDashboardPage(dashboard));
+        }
+        return sendHtml(200, renderLoginPage());
+      }
+
+      // ==========================================
+      // REST API: HEALTH & AUDIT
+      // ==========================================
       if (method === 'GET' && url.pathname === '/api/v1/health') {
         return sendJson(200, {
           status: 'UP',
@@ -36,60 +114,122 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
         });
       }
 
-      // 2. Submit Procurement Ticket
+      // ==========================================
+      // REST API: AUTHENTICATION (SECTION 6)
+      // ==========================================
+      if (method === 'POST' && url.pathname === '/api/v1/auth/register') {
+        const body = await readBody();
+        const result = await authService.register(body);
+        return sendJson(201, { success: true, ...result });
+      }
+
+      if (method === 'POST' && url.pathname === '/api/v1/auth/verify-otp') {
+        const { userId, code } = await readBody();
+        const result = authService.verifyOtp(userId, code);
+        return sendJson(200, result);
+      }
+
+      if (method === 'POST' && url.pathname === '/api/v1/auth/resend-otp') {
+        const { userId, channel } = await readBody();
+        const otp = await authService.resendOtp(userId, channel);
+        return sendJson(200, { success: true, otpId: otp.otpId, resendAvailableAt: otp.resendAvailableAt });
+      }
+
+      if (method === 'POST' && url.pathname === '/api/v1/auth/login') {
+        const { email, password } = await readBody();
+        const result = authService.login(email, password);
+        return sendJson(200, { success: true, ...result });
+      }
+
+      if (method === 'POST' && url.pathname === '/api/v1/auth/logout') {
+        const authHeader = req.headers.authorization;
+        const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : '';
+        const success = authService.logout(token);
+        return sendJson(200, { success });
+      }
+
+      if (method === 'POST' && url.pathname === '/api/v1/auth/forgot-password') {
+        const { identifier } = await readBody();
+        const result = authService.requestPasswordReset(identifier);
+        return sendJson(200, { success: true, ...result });
+      }
+
+      if (method === 'POST' && url.pathname === '/api/v1/auth/reset-password') {
+        const { token, newPassword, confirmPassword } = await readBody();
+        const success = authService.resetPassword(token, newPassword, confirmPassword);
+        return sendJson(200, { success });
+      }
+
+      if (method === 'PUT' && url.pathname === '/api/v1/auth/account-status') {
+        const { adminPartyId, targetUserId, newStatus } = await readBody();
+        const user = authService.updateAccountStatus(adminPartyId, targetUserId, newStatus);
+        return sendJson(200, { success: true, user });
+      }
+
+      // ==========================================
+      // REST API: USER PROFILE (SECTION 7)
+      // ==========================================
+      if (method === 'GET' && url.pathname.startsWith('/api/v1/profile')) {
+        const userId = url.searchParams.get('userId') || getAuthUser()?.userId;
+        if (!userId) return sendJson(400, { error: 'userId or Bearer token required' });
+        const profile = profileService.getUserProfile(userId);
+        return sendJson(200, { success: true, profile });
+      }
+
+      if (method === 'PUT' && url.pathname.startsWith('/api/v1/profile')) {
+        const body = await readBody();
+        const userId = body.userId || getAuthUser()?.userId;
+        if (!userId) return sendJson(400, { error: 'userId required' });
+        const profile = profileService.updateProfile(userId, body);
+        return sendJson(200, { success: true, profile });
+      }
+
+      if (method === 'POST' && url.pathname === '/api/v1/profile/change-password') {
+        const { currentPassword, newPassword, userId: explicitUserId } = await readBody();
+        const userId = explicitUserId || getAuthUser()?.userId;
+        if (!userId) return sendJson(400, { error: 'userId required' });
+        const success = profileService.changePassword(userId, currentPassword, newPassword);
+        return sendJson(200, { success });
+      }
+
+      // ==========================================
+      // REST API: DASHBOARD (SECTION 8)
+      // ==========================================
+      if (method === 'GET' && url.pathname === '/api/v1/dashboard') {
+        const userId = url.searchParams.get('userId') || getAuthUser()?.userId;
+        const role = url.searchParams.get('role') as any;
+        if (!userId) return sendJson(400, { error: 'userId or Bearer token required' });
+        const dashboard = dashboardService.getDashboard(userId, role);
+        return sendJson(200, { success: true, dashboard });
+      }
+
+      // ==========================================
+      // REST API: PROCUREMENT, SETTLEMENT, INTELLIGENCE
+      // ==========================================
       if (method === 'POST' && url.pathname === '/api/v1/procurement/tickets') {
-        let body = '';
-        for await (const chunk of req) {
-          body += chunk;
-        }
-        const payload = JSON.parse(body || '{}');
-
+        const payload = await readBody();
         const ticket = procurementService.createAndCommitTicket(payload);
-        return sendJson(201, {
-          success: true,
-          ticket
-        });
+        return sendJson(201, { success: true, ticket });
       }
 
-      // 3. Execute Multi-Party Settlement
       if (method === 'POST' && url.pathname === '/api/v1/settlement/execute') {
-        let body = '';
-        for await (const chunk of req) {
-          body += chunk;
-        }
-        const payload = JSON.parse(body || '{}');
-
+        const payload = await readBody();
         const result = procurementService.executeTicketSettlement(payload);
-        return sendJson(200, {
-          success: true,
-          ticket: result.ticket,
-          transaction: result.transaction
-        });
+        return sendJson(200, { success: true, ticket: result.ticket, transaction: result.transaction });
       }
 
-      // 4. Get Financing-Readiness Profile (FRI)
       if (method === 'GET' && url.pathname.startsWith('/api/v1/financing/readiness/')) {
         const partyId = url.pathname.split('/').pop();
         if (!partyId) return sendJson(400, { error: 'partyId required' });
-
         const profile = financingService.generatePartyCreditProfile(partyId);
-        return sendJson(200, {
-          success: true,
-          profile
-        });
+        return sendJson(200, { success: true, profile });
       }
 
-      // 5. Get Intelligence Insights for Party
       if (method === 'GET' && url.pathname.startsWith('/api/v1/intelligence/insights/')) {
         const partyId = url.pathname.split('/').pop();
         if (!partyId) return sendJson(400, { error: 'partyId required' });
-
         const insights = repo.getInsightsForParty(partyId);
-        return sendJson(200, {
-          success: true,
-          partyId,
-          insights
-        });
+        return sendJson(200, { success: true, partyId, insights });
       }
 
       // 404 Route Not Found

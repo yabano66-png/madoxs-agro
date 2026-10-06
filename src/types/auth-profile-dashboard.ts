@@ -1,0 +1,210 @@
+/**
+ * Madox Agricultural Transaction & Intelligence Platform (MATIP)
+ * Auth, Profile, and Role Dashboard Types
+ * (c) Madox Consulting Ltd. All Rights Reserved.
+ *
+ * Implements Sections 5, 6, 7, and 8 of the MATIP Specification.
+ */
+
+import type { RoleCode, KycTier } from './entities.ts';
+
+// ==========================================
+// 6.6 ACCOUNT STATUS & AUTHENTICATION
+// ==========================================
+export type AccountStatus = 
+  | 'UNVERIFIED'
+  | 'PENDING_REVIEW'
+  | 'ACTIVE'
+  | 'SUSPENDED'
+  | 'DISABLED'
+  | 'LOCKED';
+
+export interface UserAccount {
+  userId: string;
+  email: string;
+  phoneNumber: string;
+  passwordHash: string;
+  salt: string;
+  firstName: string;
+  middleName?: string;
+  lastName: string;
+  country: string;
+  state: string;
+  city: string;
+  partyId: string; // Links user directly to unified Party in core data layer
+  accountStatus: AccountStatus;
+  failedLoginAttempts: number;
+  lockedUntil: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lastLoginAt?: string;
+}
+
+export interface RegisterInput {
+  firstName: string;
+  middleName?: string;
+  lastName: string;
+  phoneNumber: string;
+  email: string;
+  password: string;
+  country: string;
+  state: string;
+  city: string;
+  initialRole?: RoleCode;
+}
+
+export interface OtpRecord {
+  otpId: string;
+  userId: string;
+  channel: 'EMAIL' | 'PHONE';
+  destination: string;
+  code: string;
+  expiresAt: string;
+  attemptsRemaining: number;
+  resendAvailableAt: string;
+  verified: boolean;
+  createdAt: string;
+}
+
+export interface PasswordResetRecord {
+  resetToken: string;
+  userId: string;
+  expiresAt: string;
+  used: boolean;
+  createdAt: string;
+}
+
+export interface SessionToken {
+  token: string;
+  userId: string;
+  partyId: string;
+  roles: RoleCode[];
+  expiresAt: string;
+}
+
+// ==========================================
+// 7. USER PROFILE TYPES
+// ==========================================
+export interface NotificationPreferences {
+  smsAlerts: boolean;
+  emailAlerts: boolean;
+  inAppAlerts: boolean;
+  marketPriceUpdates: boolean;
+  transactionAlerts: boolean;
+}
+
+export interface OrganizationMembership {
+  organizationId: string;
+  organizationName: string;
+  membershipRole: string;
+  joinedDate: string;
+}
+
+export interface UserProfileView {
+  userId: string;
+  partyId: string;
+  personalInfo: {
+    firstName: string;
+    middleName?: string;
+    lastName: string;
+    fullName: string;
+    email: string;
+    phoneNumber: string;
+    country: string;
+    state: string;
+    city: string;
+    profilePhotoUrl?: string;
+  };
+  agriculturalIdentity: {
+    kycTier: KycTier;
+    registeredFarmsCount: number;
+    totalHectares: number;
+    activeCommodities: string[];
+    financingReadinessScore?: number;
+    riskCategory?: string;
+  };
+  organizationMemberships: OrganizationMembership[];
+  roles: RoleCode[];
+  accountStatus: AccountStatus;
+  verificationStatus: {
+    isEmailVerified: boolean;
+    isPhoneVerified: boolean;
+    kycVerified: boolean;
+  };
+  activitySummary: {
+    lifetimeTicketsCount: number;
+    lifetimeTransactionVolumeKg: number;
+    lifetimeTurnoverValue: number;
+    outstandingInputLoanBalance: number;
+    currency: string;
+  };
+  notificationPreferences: NotificationPreferences;
+  createdAt: string;
+  lastLoginAt?: string;
+}
+
+export interface ProfileUpdateInput {
+  city?: string;
+  state?: string;
+  profilePhotoUrl?: string;
+  notificationPreferences?: Partial<NotificationPreferences>;
+}
+
+// ==========================================
+// 8. USER DASHBOARD TYPES (15 PERSONAS)
+// ==========================================
+export type DashboardPersona = 
+  | 'FARMER'
+  | 'FIELD_OFFICER'
+  | 'BUYER'
+  | 'SUPPLIER'
+  | 'WAREHOUSE'
+  | 'PROCUREMENT'
+  | 'LOGISTICS'
+  | 'FINANCE'
+  | 'CUSTOMER_CARE'
+  | 'ORGANIZATION'
+  | 'PROGRAMME'
+  | 'MANAGEMENT_INTELLIGENCE'
+  | 'INVESTOR'
+  | 'ADMIN'
+  | 'GENERAL';
+
+export interface DashboardMetricCard {
+  title: string;
+  value: string | number;
+  subtitle?: string;
+  trend?: string;
+  status?: 'success' | 'warning' | 'danger' | 'info';
+}
+
+export interface DashboardActionItem {
+  actionId: string;
+  label: string;
+  description: string;
+  targetUrl: string;
+  priority: 'HIGH' | 'MEDIUM' | 'LOW';
+}
+
+export interface RoleDashboardData {
+  persona: DashboardPersona;
+  greeting: string;
+  userFullName: string;
+  partyId: string;
+  primaryRole: RoleCode | 'GENERAL';
+  availableRoles: RoleCode[];
+  metrics: DashboardMetricCard[];
+  actionItems: DashboardActionItem[];
+  recentActivity: Array<{
+    id: string;
+    description: string;
+    timestamp: string;
+    status: string;
+  }>;
+  alerts: Array<{
+    id: string;
+    type: string;
+    message: string;
+    severity: 'info' | 'warning' | 'danger';
+  }>;
+}

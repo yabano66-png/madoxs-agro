@@ -18,6 +18,12 @@ import type {
   InventoryLedgerEntry
 } from '../types/entities.ts';
 import type { IntelligenceInsight } from '../types/intelligence.ts';
+import type {
+  UserAccount,
+  OtpRecord,
+  PasswordResetRecord,
+  SessionToken
+} from '../types/auth-profile-dashboard.ts';
 
 export interface AuditJournalEntry {
   sequenceIndex: number;
@@ -38,6 +44,14 @@ export class MatipRepository {
   private financialTransactions = new Map<string, FinancialTransaction>();
   private inventoryLedger: InventoryLedgerEntry[] = [];
   private insights: IntelligenceInsight[] = [];
+
+  // Auth & Profile Stores
+  private users = new Map<string, UserAccount>();
+  private userByEmail = new Map<string, string>();
+  private userByPhone = new Map<string, string>();
+  private otps = new Map<string, OtpRecord>();
+  private resetTokens = new Map<string, PasswordResetRecord>();
+  private sessions = new Map<string, SessionToken>();
 
   // Cryptographic Audit Journal
   private auditJournal: AuditJournalEntry[] = [];
@@ -170,6 +184,98 @@ export class MatipRepository {
 
   public getInsightsForParty(partyId: string): IntelligenceInsight[] {
     return this.insights.filter(i => i.subjectPartyId === partyId);
+  }
+
+  // User Accounts
+  public saveUser(user: UserAccount): UserAccount {
+    this.users.set(user.userId, user);
+    this.userByEmail.set(user.email.toLowerCase(), user.userId);
+    this.userByPhone.set(user.phoneNumber, user.userId);
+    this.recordAudit('UserAccount', user.userId, {
+      userId: user.userId,
+      email: user.email,
+      partyId: user.partyId,
+      accountStatus: user.accountStatus
+    });
+    return user;
+  }
+
+  public getUser(userId: string): UserAccount | undefined {
+    return this.users.get(userId);
+  }
+
+  public getUserByEmail(email: string): UserAccount | undefined {
+    const id = this.userByEmail.get(email.toLowerCase());
+    return id ? this.users.get(id) : undefined;
+  }
+
+  public getUserByPhone(phone: string): UserAccount | undefined {
+    const id = this.userByPhone.get(phone);
+    return id ? this.users.get(id) : undefined;
+  }
+
+  // OTP Records
+  public saveOtp(otp: OtpRecord): OtpRecord {
+    this.otps.set(otp.otpId, otp);
+    this.recordAudit('OtpRecord', otp.otpId, {
+      userId: otp.userId,
+      channel: otp.channel,
+      verified: otp.verified
+    });
+    return otp;
+  }
+
+  public getOtp(otpId: string): OtpRecord | undefined {
+    return this.otps.get(otpId);
+  }
+
+  public getLatestOtpForUser(userId: string): OtpRecord | undefined {
+    const userOtps = Array.from(this.otps.values())
+      .filter(o => o.userId === userId)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    return userOtps[0];
+  }
+
+  // Password Reset Tokens
+  public savePasswordReset(record: PasswordResetRecord): PasswordResetRecord {
+    this.resetTokens.set(record.resetToken, record);
+    this.recordAudit('PasswordResetRecord', record.resetToken, {
+      userId: record.userId,
+      used: record.used
+    });
+    return record;
+  }
+
+  public getPasswordReset(token: string): PasswordResetRecord | undefined {
+    return this.resetTokens.get(token);
+  }
+
+  // Sessions
+  public saveSession(session: SessionToken): SessionToken {
+    this.sessions.set(session.token, session);
+    return session;
+  }
+
+  public getSession(token: string): SessionToken | undefined {
+    const session = this.sessions.get(token);
+    if (!session) return undefined;
+    if (new Date(session.expiresAt).getTime() < Date.now()) {
+      this.sessions.delete(token);
+      return undefined;
+    }
+    return session;
+  }
+
+  public deleteSession(token: string): boolean {
+    return this.sessions.delete(token);
+  }
+
+  public deleteSessionsForUser(userId: string): void {
+    for (const [token, session] of this.sessions.entries()) {
+      if (session.userId === userId) {
+        this.sessions.delete(token);
+      }
+    }
   }
 
   // Audit Journal Verification
