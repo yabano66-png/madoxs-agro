@@ -218,8 +218,8 @@ export function renderLoginPage(): string {
 export function renderRegisterPage(): string {
   const content = `
     <div style="margin-bottom: 1.5rem;">
-      <h2 style="font-size: 1.6rem; font-weight: 800; color: var(--mx-text-heading); margin-bottom: 0.35rem;">Register Account</h2>
-      <p style="color: var(--mx-text-muted); font-size: 0.875rem;">Join the shared agricultural transaction & intelligence network.</p>
+      <h2 style="font-size: 1.6rem; font-weight: 800; color: var(--mx-text-heading); margin-bottom: 0.35rem;">Create Madox Account</h2>
+      <p style="color: var(--mx-text-muted); font-size: 0.875rem;">Register Account &bull; Join the shared agricultural transaction & intelligence network.</p>
     </div>
 
     <form id="regForm" onsubmit="handleRegister(event)">
@@ -229,7 +229,7 @@ export function renderRegisterPage(): string {
       </div>
 
       ${renderInput({ id: 'email', label: 'Email Address', type: 'email', placeholder: 'name@domain.com', required: true })}
-      ${renderInput({ id: 'phoneNumber', label: 'Phone Number', placeholder: '+234...', required: true })}
+      ${renderInput({ id: 'phoneNumber', label: 'Phone Number (with country code)', placeholder: '+234...', required: true })}
 
       ${renderSelect({
         id: 'initialRole',
@@ -238,29 +238,50 @@ export function renderRegisterPage(): string {
         options: [
           { value: 'FARMER', label: 'Smallholder / Commercial Farmer' },
           { value: 'AGGREGATOR', label: 'Aggregator / Buying Agent' },
-          { value: 'BUYER', label: 'Institutional Off-Taker / Processor' },
+          { value: 'BUYER', label: 'Commercial Off-Taker / Processor' },
+          { value: 'SUPPLIER', label: 'Agro-Dealer / Input Supplier' },
           { value: 'WAREHOUSEMAN', label: 'Warehouse & Silo Operator' },
           { value: 'TRANSPORTER', label: 'Logistics / Fleet Transporter' },
-          { value: 'COOPERATIVE', label: 'Farmer Cooperative Society' },
-          { value: 'FINANCIER', label: 'Bank / Agricultural Financier' }
+          { value: 'COOPERATIVE', label: 'Farmer Cooperative Representative' }
         ]
       })}
 
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+        ${renderSelect({
+          id: 'country',
+          label: 'Country',
+          required: true,
+          options: [
+            { value: 'Nigeria', label: 'Nigeria' },
+            { value: 'Kenya', label: 'Kenya' },
+            { value: 'Ghana', label: 'Ghana' },
+            { value: 'Uganda', label: 'Uganda' },
+            { value: 'International', label: 'Other / International' }
+          ]
+        })}
         ${renderInput({ id: 'state', label: 'State / Province', placeholder: 'Kaduna', required: true })}
-        ${renderInput({ id: 'city', label: 'LGA / City', placeholder: 'Zaria', required: true })}
       </div>
 
-      <input type="hidden" id="country" value="Nigeria">
+      ${renderInput({ id: 'city', label: 'LGA / City / District', placeholder: 'Zaria', required: true })}
 
-      ${renderPasswordInput({ id: 'password', label: 'Password (min. 8 characters)', required: true })}
+      ${renderPasswordInput({ id: 'password', label: 'Password (min. 8 characters, upper/lower/number)', required: true })}
+      ${renderPasswordInput({ id: 'confirmPassword', label: 'Confirm Password', required: true })}
+
+      <div style="margin: 1.25rem 0 1.5rem 0;">
+        <label class="mx-checkbox-label" for="termsAccepted">
+          <input type="checkbox" id="termsAccepted" name="termsAccepted" class="mx-checkbox" required>
+          <span style="font-size: 0.8125rem; color: var(--mx-text-muted);">
+            I accept the <a href="/terms" target="_blank" style="font-weight: 600;">Terms of Service</a> and <a href="/privacy" target="_blank" style="font-weight: 600;">Privacy Policy</a>. My acceptance will be cryptographically logged.
+          </span>
+        </label>
+      </div>
 
       <div id="regErr" style="display: none; margin-bottom: 1rem;">
         ${renderAlert({ tone: 'danger', message: '' })}
       </div>
 
       ${renderButton({
-        label: 'Create Account & Send OTP',
+        label: 'Create Account & Send Verification Code',
         type: 'submit',
         variant: 'primary',
         fullWidth: true,
@@ -278,16 +299,35 @@ export function renderRegisterPage(): string {
         const errBox = document.getElementById('regErr');
         errBox.style.display = 'none';
 
+        const pwd = document.getElementById('password').value;
+        const confirmPwd = document.getElementById('confirmPassword').value;
+        const termsAccepted = document.getElementById('termsAccepted').checked;
+
+        if (pwd !== confirmPwd) {
+          errBox.querySelector('div:last-child').innerText = 'Passwords do not match.';
+          errBox.style.display = 'block';
+          return;
+        }
+
+        if (!termsAccepted) {
+          errBox.querySelector('div:last-child').innerText = 'You must accept the Madox Terms of Service and Privacy Policy.';
+          errBox.style.display = 'block';
+          return;
+        }
+
         const payload = {
           firstName: document.getElementById('firstName').value,
           lastName: document.getElementById('lastName').value,
           email: document.getElementById('email').value,
           phoneNumber: document.getElementById('phoneNumber').value,
           initialRole: document.getElementById('initialRole').value,
+          country: document.getElementById('country').value,
           state: document.getElementById('state').value,
           city: document.getElementById('city').value,
-          country: 'Nigeria',
-          password: document.getElementById('password').value
+          password: pwd,
+          confirmPassword: confirmPwd,
+          termsAccepted: true,
+          termsVersion: '2026.1'
         };
 
         try {
@@ -312,7 +352,7 @@ export function renderRegisterPage(): string {
       }
     </script>
   `;
-  return renderAuthShell('Register Account', content);
+  return renderAuthShell('Create Madox Account', content);
 }
 
 export function renderOtpPage(): string {
@@ -481,4 +521,249 @@ export function renderForgotPasswordPage(): string {
     </script>
   `;
   return renderAuthShell('Reset Password', content);
+}
+
+// ==========================================
+// 6.7 PROGRESSIVE ONBOARDING WIZARD PAGE
+// ==========================================
+export function renderOnboardingPage(): string {
+  const content = `
+    <div class="onboarding-wizard mx-onboarding-wizard" style="margin-bottom: 2rem;">
+      <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem;">
+        <span class="mx-badge mx-badge-success">STEP 3 OF 4</span>
+        <span style="font-size: 0.8125rem; color: var(--mx-text-muted);">ACCOUNT VERIFIED</span>
+      </div>
+      <h2 style="font-size: 1.8rem; font-weight: 800; color: var(--mx-text-heading); margin-bottom: 0.5rem;">Complete Your Profile</h2>
+      <p style="color: var(--mx-text-muted); font-size: 0.9375rem;">
+        Configure your participant role, primary commodities, and organization context before entering your role dashboard.
+      </p>
+    </div>
+
+    <!-- Step 1: Participant Identity Profile -->
+    <div class="mx-card" style="margin-bottom: 1.5rem;">
+      <h3 style="font-size: 1.15rem; font-weight: 700; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;">
+        ${renderIcon('leaf', { size: 20 })} 1. Agricultural Activity & Commodities
+      </h3>
+
+      <form id="profileOnboardingForm" onsubmit="handleProfileSubmit(event)">
+        ${renderSelect({
+          id: 'onboardParticipantType',
+          label: 'Participant Classification',
+          required: true,
+          options: [
+            { value: 'FARMER', label: 'Commercial / Smallholder Farmer' },
+            { value: 'AGGREGATOR', label: 'Produce Aggregator & Buying Hub' },
+            { value: 'BUYER', label: 'Industrial Processor / Off-Taker' },
+            { value: 'SELLER', label: 'Agro-Dealer / Input Distributor' },
+            { value: 'WAREHOUSE_OPERATOR', label: 'Licensed Warehouse / Silo Bin Operator' },
+            { value: 'LOGISTICS_PROVIDER', label: 'Haulage / Transport Fleet' },
+            { value: 'COOPERATIVE_MEMBER', label: 'Cooperative Society Member' }
+          ]
+        })}
+
+        <div class="mx-form-group">
+          <label class="mx-label"><span>Select Primary Commodities</span></label>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; padding: 0.5rem; background: var(--mx-surface-muted); border-radius: var(--mx-radius-md);">
+            <label class="mx-checkbox-label"><input type="checkbox" name="commodities" value="MAIZE" class="mx-checkbox" checked> <span>White / Yellow Maize</span></label>
+            <label class="mx-checkbox-label"><input type="checkbox" name="commodities" value="SOYBEANS" class="mx-checkbox" checked> <span>Soybeans</span></label>
+            <label class="mx-checkbox-label"><input type="checkbox" name="commodities" value="PADDY_RICE" class="mx-checkbox"> <span>Paddy Rice</span></label>
+            <label class="mx-checkbox-label"><input type="checkbox" name="commodities" value="SORGHUM" class="mx-checkbox"> <span>Sorghum</span></label>
+            <label class="mx-checkbox-label"><input type="checkbox" name="commodities" value="SESAME" class="mx-checkbox"> <span>Sesame Seeds</span></label>
+            <label class="mx-checkbox-label"><input type="checkbox" name="commodities" value="COWPEA" class="mx-checkbox"> <span>Cowpea / Beans</span></label>
+          </div>
+        </div>
+
+        ${renderInput({
+          id: 'operatingLga',
+          label: 'Primary Farming District / Operational LGA',
+          placeholder: 'e.g. Zaria, Kaduna / Giwa / Dambatta',
+          required: true
+        })}
+
+        <div id="profileOnboardMsg" style="display: none; margin-bottom: 1rem;"></div>
+
+        ${renderButton({
+          label: 'Save Profile & Continue',
+          type: 'submit',
+          variant: 'primary',
+          size: 'md'
+        })}
+      </form>
+    </div>
+
+    <!-- Step 2: Organization Context (Optional / Progressive) -->
+    <div class="mx-card" style="margin-bottom: 1.5rem;">
+      <h3 style="font-size: 1.15rem; font-weight: 700; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem;">
+        ${renderIcon('building', { size: 20 })} 2. Organization Association
+      </h3>
+      <p style="color: var(--mx-text-muted); font-size: 0.85rem; margin-bottom: 1.25rem;">
+        Are you operating as part of a registered cooperative or agribusiness company?
+      </p>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.25rem;">
+        <button type="button" class="mx-btn mx-btn-outline" onclick="toggleOrgSection('create')" style="padding: 1rem; text-align: left; display: flex; flex-direction: column; align-items: flex-start; gap: 0.35rem;">
+          <strong style="color: var(--mx-text-heading);">Register New Organization</strong>
+          <span style="font-size: 0.8rem; color: var(--mx-text-muted);">Cooperative, Agribusiness or Off-Taker</span>
+        </button>
+        <button type="button" class="mx-btn mx-btn-outline" onclick="toggleOrgSection('invite')" style="padding: 1rem; text-align: left; display: flex; flex-direction: column; align-items: flex-start; gap: 0.35rem;">
+          <strong style="color: var(--mx-text-heading);">Join With Invitation Token</strong>
+          <span style="font-size: 0.8rem; color: var(--mx-text-muted);">Link account to an existing organization</span>
+        </button>
+      </div>
+
+      <!-- Create Org Sub-form -->
+      <div id="createOrgSection" style="display: none; padding: 1rem; background: var(--mx-surface-muted); border-radius: var(--mx-radius-md); margin-bottom: 1rem;">
+        <h4 style="margin-bottom: 0.75rem;">New Organization Details</h4>
+        <form id="createOrgForm" onsubmit="handleOrgCreate(event)">
+          ${renderInput({ id: 'orgName', label: 'Legal Organization Name', placeholder: 'e.g. Zaria Central Cooperative Ltd', required: true })}
+          ${renderSelect({
+            id: 'orgType',
+            label: 'Organization Entity Type',
+            options: [
+              { value: 'COOPERATIVE', label: 'Agricultural Cooperative Society' },
+              { value: 'AGRIBUSINESS', label: 'Agribusiness Commercial Enterprise' },
+              { value: 'OFF_TAKER', label: 'Industrial Off-Taker / Grain Mill' },
+              { value: 'NGO', label: 'Development Programme / NGO' }
+            ]
+          })}
+          ${renderInput({ id: 'orgRegNo', label: 'Registration / CAC Number', placeholder: 'RC / CAC / COO-...' })}
+          ${renderButton({ label: 'Register Organization & Set as Executive', type: 'submit', variant: 'primary', size: 'sm' })}
+        </form>
+      </div>
+
+      <!-- Accept Invite Sub-form -->
+      <div id="acceptInviteSection" style="display: none; padding: 1rem; background: var(--mx-surface-muted); border-radius: var(--mx-radius-md); margin-bottom: 1rem;">
+        <h4 style="margin-bottom: 0.75rem;">Enter Invitation Token</h4>
+        <form id="acceptInviteForm" onsubmit="handleInviteAccept(event)">
+          ${renderInput({ id: 'inviteToken', label: 'Invitation Token', placeholder: 'inv_...', required: true })}
+          ${renderButton({ label: 'Join Organization', type: 'submit', variant: 'primary', size: 'sm' })}
+        </form>
+      </div>
+
+      <div id="orgOnboardMsg" style="display: none; margin-bottom: 1rem;"></div>
+    </div>
+
+    <!-- Final Launch Bar -->
+    <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 1rem;">
+      <a href="/dashboard" class="mx-btn mx-btn-ghost" style="color: var(--mx-text-muted);">
+        Skip and continue as Independent Participant &rarr;
+      </a>
+      ${renderButton({
+        label: 'Launch Role Dashboard',
+        href: '/dashboard',
+        variant: 'accent',
+        size: 'lg',
+        icon: 'arrow-right',
+        iconPosition: 'right'
+      })}
+    </div>
+
+    <script>
+      function toggleOrgSection(type) {
+        document.getElementById('createOrgSection').style.display = type === 'create' ? 'block' : 'none';
+        document.getElementById('acceptInviteSection').style.display = type === 'invite' ? 'block' : 'none';
+      }
+
+      async function handleProfileSubmit(e) {
+        e.preventDefault();
+        const msg = document.getElementById('profileOnboardMsg');
+        msg.style.display = 'none';
+
+        const participantType = document.getElementById('onboardParticipantType').value;
+        const operatingLgaOrDistrict = document.getElementById('operatingLga').value;
+        const commodityBoxes = document.querySelectorAll('input[name="commodities"]:checked');
+        const primaryCommodities = Array.from(commodityBoxes).map(b => b.value);
+
+        try {
+          const token = localStorage.getItem('matip_token');
+          const res = await fetch('/api/v1/onboarding/profile', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': token ? ('Bearer ' + token) : ''
+            },
+            body: JSON.stringify({ participantType, operatingLgaOrDistrict, primaryCommodities })
+          });
+          const data = await res.json();
+          if (data.success) {
+            msg.innerHTML = '<div class="mx-alert mx-alert-success">Participant profile successfully saved!</div>';
+            msg.style.display = 'block';
+          } else {
+            msg.innerHTML = '<div class="mx-alert mx-alert-danger">' + data.error + '</div>';
+            msg.style.display = 'block';
+          }
+        } catch (ex) {
+          msg.innerHTML = '<div class="mx-alert mx-alert-danger">' + ex.message + '</div>';
+          msg.style.display = 'block';
+        }
+      }
+
+      async function handleOrgCreate(e) {
+        e.preventDefault();
+        const msg = document.getElementById('orgOnboardMsg');
+        msg.style.display = 'none';
+
+        const legalName = document.getElementById('orgName').value;
+        const orgType = document.getElementById('orgType').value;
+        const registrationNumber = document.getElementById('orgRegNo').value;
+
+        try {
+          const token = localStorage.getItem('matip_token');
+          const res = await fetch('/api/v1/onboarding/organization', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': token ? ('Bearer ' + token) : ''
+            },
+            body: JSON.stringify({ legalName, orgType, registrationNumber, country: 'Nigeria', stateProvince: 'Kaduna' })
+          });
+          const data = await res.json();
+          if (data.success) {
+            msg.innerHTML = '<div class="mx-alert mx-alert-success">Organization created! You are designated as Executive Member.</div>';
+            msg.style.display = 'block';
+            document.getElementById('createOrgSection').style.display = 'none';
+          } else {
+            msg.innerHTML = '<div class="mx-alert mx-alert-danger">' + data.error + '</div>';
+            msg.style.display = 'block';
+          }
+        } catch (ex) {
+          msg.innerHTML = '<div class="mx-alert mx-alert-danger">' + ex.message + '</div>';
+          msg.style.display = 'block';
+        }
+      }
+
+      async function handleInviteAccept(e) {
+        e.preventDefault();
+        const msg = document.getElementById('orgOnboardMsg');
+        msg.style.display = 'none';
+
+        const invitationToken = document.getElementById('inviteToken').value;
+
+        try {
+          const token = localStorage.getItem('matip_token');
+          const res = await fetch('/api/v1/onboarding/accept-invite', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': token ? ('Bearer ' + token) : ''
+            },
+            body: JSON.stringify({ invitationToken })
+          });
+          const data = await res.json();
+          if (data.success) {
+            msg.innerHTML = '<div class="mx-alert mx-alert-success">Successfully joined organization!</div>';
+            msg.style.display = 'block';
+            document.getElementById('acceptInviteSection').style.display = 'none';
+          } else {
+            msg.innerHTML = '<div class="mx-alert mx-alert-danger">' + data.error + '</div>';
+            msg.style.display = 'block';
+          }
+        } catch (ex) {
+          msg.innerHTML = '<div class="mx-alert mx-alert-danger">' + ex.message + '</div>';
+          msg.style.display = 'block';
+        }
+      }
+    </script>
+  `;
+  return renderAuthShell('Complete Onboarding', content);
 }

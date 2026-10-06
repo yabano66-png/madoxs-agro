@@ -20,7 +20,7 @@ import type {
   FinancingReadinessProfile,
 } from '../types/entities.ts';
 import type {
-  UserAccount, OtpRecord, PasswordResetRecord, SessionToken,
+  UserAccount, OtpRecord, PasswordResetRecord, SessionToken, OrganizationInvitation
 } from '../types/auth-profile-dashboard.ts';
 
 // ============================================================
@@ -58,6 +58,8 @@ export class MatipRepository {
   private otps = new Map<string, OtpRecord>();
   private resetTokens = new Map<string, PasswordResetRecord>();
   private sessions = new Map<string, SessionToken>();
+  private invitations = new Map<string, OrganizationInvitation>();
+  private invitationByToken = new Map<string, string>();
 
   // ── AGRICULTURE ────────────────────────────────────────────
   private farms = new Map<string, Farm>();
@@ -232,10 +234,39 @@ export class MatipRepository {
     this.recordAudit('Participant', p.participantId, p);
     return p;
   }
-  public getParticipant(participantId: string): Participant | undefined { return this.participants.get(participantId); }
+  public getParticipant(participantId: string): Participant | undefined {
+    return this.participants.get(participantId);
+  }
   public getParticipantByPartyId(partyId: string): Participant | undefined {
     return Array.from(this.participants.values()).find(p => p.partyId === partyId);
   }
+  public saveInvitation(inv: OrganizationInvitation): OrganizationInvitation {
+    this.invitations.set(inv.invitationId, inv);
+    this.invitationByToken.set(inv.invitationToken, inv.invitationId);
+    this.recordAudit('OrganizationInvitation', inv.invitationId, inv);
+    return inv;
+  }
+  public getInvitation(id: string): OrganizationInvitation | undefined { return this.invitations.get(id); }
+  public getInvitationByToken(token: string): OrganizationInvitation | undefined {
+    const id = this.invitationByToken.get(token);
+    return id ? this.invitations.get(id) : undefined;
+  }
+  public updateInvitation(inv: OrganizationInvitation): OrganizationInvitation {
+    return this.saveInvitation(inv);
+  }
+
+  // Transaction rollback cleanup helpers
+  public deleteUser(userId: string): void {
+    const user = this.users.get(userId);
+    if (user) {
+      this.userByEmail.delete(user.email.toLowerCase());
+      this.userByPhone.delete(user.phoneNumber);
+      this.users.delete(userId);
+    }
+  }
+  public deleteParty(partyId: string): void { this.parties.delete(partyId); }
+  public deletePerson(personId: string): void { this.persons.delete(personId); }
+  public deleteParticipant(participantId: string): void { this.participants.delete(participantId); }
 
   // ============================================================
   // AUTH
@@ -272,6 +303,11 @@ export class MatipRepository {
   public getLatestOtpForUser(userId: string): OtpRecord | undefined {
     return Array.from(this.otps.values())
       .filter(o => o.userId === userId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  }
+  public getActiveOtpForUser(userId: string): OtpRecord | undefined {
+    return Array.from(this.otps.values())
+      .filter(o => o.userId === userId && !o.verified && o.attemptsRemaining > 0 && new Date(o.expiresAt).getTime() > Date.now())
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
   }
   public updateOtp(otp: OtpRecord): OtpRecord { this.otps.set(otp.otpId, otp); return otp; }

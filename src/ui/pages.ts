@@ -28,7 +28,8 @@ export {
   renderLoginPage,
   renderRegisterPage,
   renderOtpPage,
-  renderForgotPasswordPage
+  renderForgotPasswordPage,
+  renderOnboardingPage
 } from './views/auth-views.ts';
 export { renderProfilePage } from './views/profile-views.ts';
 export { renderDashboardPage } from './views/dashboard-views.ts';

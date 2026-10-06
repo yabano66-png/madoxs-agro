@@ -19,6 +19,7 @@ import {
   renderOtpPage,
   renderLoginPage,
   renderForgotPasswordPage,
+  renderOnboardingPage,
   renderProfilePage,
   renderDashboardPage,
   renderWalletPage,
@@ -82,6 +83,9 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
       }
       if (method === 'GET' && url.pathname === '/forgot-password') {
         return sendHtml(200, renderForgotPasswordPage());
+      }
+      if (method === 'GET' && url.pathname === '/onboarding') {
+        return sendHtml(200, renderOnboardingPage());
       }
       if (method === 'GET' && url.pathname === '/profile') {
         const user = getAuthUser();
@@ -202,6 +206,41 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
         const { adminPartyId, targetUserId, newStatus } = await readBody();
         const user = authService.updateAccountStatus(adminPartyId, targetUserId, newStatus);
         return sendJson(200, { success: true, user });
+      }
+
+      // ==========================================
+      // REST API: ONBOARDING (MODULE 5)
+      // ==========================================
+      if (method === 'POST' && url.pathname === '/api/v1/onboarding/profile') {
+        const body = await readBody();
+        const userId = body.userId || getAuthUser()?.userId;
+        if (!userId) return sendJson(400, { error: 'userId or Bearer token required' });
+        const result = await authService.completeOnboardingProfile(userId, body);
+        return sendJson(200, { success: true, ...result });
+      }
+
+      if (method === 'POST' && url.pathname === '/api/v1/onboarding/organization') {
+        const body = await readBody();
+        const userId = body.userId || getAuthUser()?.userId;
+        if (!userId) return sendJson(400, { error: 'userId or Bearer token required' });
+        const result = await authService.createOrganizationOnboarding(userId, body);
+        return sendJson(201, { success: true, ...result });
+      }
+
+      if (method === 'POST' && url.pathname === '/api/v1/onboarding/invite') {
+        const body = await readBody();
+        const invitedByUserId = body.invitedByUserId || getAuthUser()?.userId;
+        if (!invitedByUserId) return sendJson(400, { error: 'invitedByUserId or Bearer token required' });
+        const invitation = await authService.createOrganizationInvitation(invitedByUserId, body);
+        return sendJson(201, { success: true, invitation });
+      }
+
+      if (method === 'POST' && url.pathname === '/api/v1/onboarding/accept-invite') {
+        const body = await readBody();
+        const userId = body.userId || getAuthUser()?.userId;
+        if (!userId) return sendJson(400, { error: 'userId or Bearer token required' });
+        const result = await authService.acceptOrganizationInvitation(userId, body.token);
+        return sendJson(200, { success: true, ...result });
       }
 
       // ==========================================

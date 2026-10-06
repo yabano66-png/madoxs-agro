@@ -6,7 +6,7 @@
  * Implements Sections 5, 6, 7, and 8 of the MATIP Specification.
  */
 
-import type { RoleCode, KycTier } from './entities.ts';
+import type { RoleCode, KycTier, ParticipantType, OrgType } from './entities.ts';
 
 // ==========================================
 // 6.6 ACCOUNT STATUS & AUTHENTICATION
@@ -18,6 +18,12 @@ export type AccountStatus =
   | 'SUSPENDED'
   | 'DISABLED'
   | 'LOCKED';
+
+export type OnboardingStep =
+  | 'VERIFICATION'
+  | 'PROFILE'
+  | 'ORGANIZATION'
+  | 'COMPLETED';
 
 export interface UserAccount {
   userId: string;
@@ -32,9 +38,16 @@ export interface UserAccount {
   state: string;
   city: string;
   partyId: string; // Links user directly to unified Party in core data layer
+  personId?: string;
+  participantId?: string;
   accountStatus: AccountStatus;
   failedLoginAttempts: number;
   lockedUntil: string | null;
+  termsAccepted?: boolean;
+  termsAcceptedAt?: string;
+  termsVersion?: string;
+  onboardingStep?: OnboardingStep;
+  onboardingCompleted?: boolean;
   createdAt: string;
   updatedAt: string;
   lastLoginAt?: string;
@@ -47,10 +60,50 @@ export interface RegisterInput {
   phoneNumber: string;
   email: string;
   password: string;
+  confirmPassword?: string;
   country: string;
   state: string;
   city: string;
   initialRole?: RoleCode;
+  termsAccepted?: boolean;
+  termsVersion?: string;
+  invitationToken?: string;
+}
+
+export interface OrganizationInvitation {
+  invitationId: string;
+  organizationId: string;
+  email: string;
+  invitedRole: 'EXECUTIVE' | 'MANAGER' | 'FIELD_OFFICER' | 'MEMBER_FARMER';
+  invitationToken: string;
+  expiresAt: string;
+  accepted: boolean;
+  acceptedAt?: string;
+  acceptedByUserId?: string;
+  createdAt: string;
+}
+
+export interface OnboardingProfileInput {
+  userId: string;
+  participantType?: ParticipantType;
+  primaryCommodities?: string[];
+  operatingLgaOrDistrict?: string;
+  preferredLanguage?: string;
+}
+
+export interface OnboardingOrganizationInput {
+  userId: string;
+  legalName: string;
+  orgType: OrgType;
+  registrationNumber?: string;
+  taxIdentificationNumber?: string;
+  country: string;
+  stateProvince: string;
+}
+
+export interface AcceptInvitationInput {
+  userId: string;
+  invitationToken: string;
 }
 
 export interface OtpRecord {
