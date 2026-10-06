@@ -1,0 +1,22 @@
+{
+  "name": "matip-core",
+  "version": "1.0.0",
+  "description": "Madox Agricultural Transaction & Intelligence Platform (MATIP) Core Engine",
+  "main": "src/index.ts",
+  "type": "module",
+  "scripts": {
+    "start": "node --experimental-strip-types src/index.ts",
+    "test": "node --experimental-strip-types --test tests/**/*.test.ts"
+  },
+  "keywords": [
+    "agriculture",
+    "agritech",
+    "transaction-engine",
+    "commodity-procurement",
+    "supply-chain",
+    "fintech",
+    "intelligence"
+  ],
+  "author": "Madox Consulting Ltd",
+  "license": "UNLICENSED"
+}
