@@ -20,7 +20,9 @@ import {
   renderLoginPage,
   renderForgotPasswordPage,
   renderProfilePage,
-  renderDashboardPage
+  renderDashboardPage,
+  renderWalletPage,
+  getMadoxThemeCss
 } from '../ui/pages.ts';
 
 export function createServer(repo: MatipRepository, platformTreasuryPartyId: string): http.Server {
@@ -99,6 +101,42 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
           return sendHtml(200, renderDashboardPage(dashboard));
         }
         return sendHtml(200, renderLoginPage());
+      }
+      if (method === 'GET' && url.pathname === '/wallet') {
+        const user = getAuthUser();
+        const sampleUserId = user ? user.userId : (Array.from((repo as any).users.keys())[0] as string);
+        if (sampleUserId) {
+          const u = repo.getUser(sampleUserId);
+          const partyId = u ? u.partyId : 'pty_default';
+          let wallet = repo.getWalletByPartyId(partyId);
+          if (!wallet) {
+            wallet = {
+              walletId: `wlt_${partyId}`,
+              partyId,
+              currency: 'NGN',
+              availableBalance: 1250000,
+              escrowLockedBalance: 500000,
+              isFrozen: false,
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString()
+            };
+            repo.saveWallet(wallet);
+          }
+          const ledger = repo.getWalletLedger(wallet.walletId);
+          return sendHtml(200, renderWalletPage({
+            wallet,
+            ledgerEntries: ledger,
+            user: {
+              fullName: u ? `${u.firstName} ${u.lastName}` : 'Platform User',
+              partyId
+            }
+          }));
+        }
+        return sendHtml(200, renderLoginPage());
+      }
+      if (method === 'GET' && url.pathname === '/assets/theme.css') {
+        res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8' });
+        return res.end(getMadoxThemeCss());
       }
 
       // ==========================================
