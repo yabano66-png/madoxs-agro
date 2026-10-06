@@ -32,10 +32,12 @@ export interface CreateTicketCommand {
 export class ProcurementService {
   private repository: MatipRepository;
   private platformTreasuryPartyId: string;
+  private ace: AutomaticCalculationEngine;
 
   constructor(repository: MatipRepository, platformTreasuryPartyId: string) {
     this.repository = repository;
     this.platformTreasuryPartyId = platformTreasuryPartyId;
+    this.ace = new AutomaticCalculationEngine(repository);
   }
 
   /**
@@ -50,8 +52,8 @@ export class ProcurementService {
     const aggregator = this.repository.getParty(command.aggregatorPartyId);
     if (!aggregator) throw new Error(`Aggregator party ID '${command.aggregatorPartyId}' not found.`);
 
-    // 2. Execute ACE Level 1 Deterministic Derivation
-    const aceResults = AutomaticCalculationEngine.calculateProcurementPricing(
+    // 2. Execute ACE Level 1 Deterministic Derivation (repo-backed commodity rules)
+    const aceResults = this.ace.calculateProcurementPricing(
       command.rawScaleGrossKg,
       command.rawScaleTareKg,
       command.rawMoisturePct,

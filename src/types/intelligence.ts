@@ -1,14 +1,16 @@
 /**
  * Madox Agricultural Transaction & Intelligence Platform (MATIP)
  * Epistemic Taxonomy, Lineage & Intelligence Types
+ * Module 3 update: aligned FriScoreBreakdown & FinancingReadinessProfile with
+ * the canonical entities.ts definition.
  * (c) Madox Consulting Ltd. All Rights Reserved.
  */
 
-export type EpistemicLevel = 
-  | 'LEVEL_0_RECORDED_FACT'
-  | 'LEVEL_1_DETERMINISTIC_METRIC'
-  | 'LEVEL_2_INTERPRETATION_FLAG'
-  | 'LEVEL_3_PREDICTIVE_FORECAST';
+export type EpistemicLevel =
+  | 'FACT_L0'
+  | 'DERIVED_L1'
+  | 'INTERPRETATION_L2'
+  | 'FORECAST_L3';
 
 export interface LineageInputRecord {
   symbol: string;
@@ -49,20 +51,19 @@ export interface IntelligenceInsight {
 }
 
 export interface FriScoreBreakdown {
-  productionReliability: { score: number; weight: number; weightedValue: number; details: string };
-  transactionRegularity: { score: number; weight: number; weightedValue: number; details: string };
-  qualityCompliance: { score: number; weight: number; weightedValue: number; details: string };
-  debtRecoveryCapacity: { score: number; weight: number; weightedValue: number; details: string };
-  kycCollateralVerification: { score: number; weight: number; weightedValue: number; details: string };
+  productionReliability: { score: number; weight: number };
+  transactionRegularity: { score: number; weight: number };
+  qualityCompliance: { score: number; weight: number };
+  debtRecoveryCapacity: { score: number; weight: number };
+  kycCollateralVerification: { score: number; weight: number };
 }
 
 export interface FinancingReadinessProfile {
+  profileId: string;
   partyId: string;
   compositeFriScore: number; // 0 to 100
-  riskCategory: 'PRIME_A' | 'SUBPRIME_B' | 'WATCHLIST_C' | 'UNBANKABLE_D';
+  riskCategory: 'PRIME_A' | 'GROWTH_B' | 'CAUTION_C' | 'HIGH_RISK_D';
   breakdown: FriScoreBreakdown;
-  creditCapacityCeiling: number; // In base currency
-  currency: string;
+  creditCapacityCeiling: number;
   evaluatedAt: string;
-  explainabilityLineageId: string;
 }

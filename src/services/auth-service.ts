@@ -352,7 +352,7 @@ export class AuthService {
     this.repository.savePasswordReset(record);
 
     // Invalidate all existing sessions for security
-    this.repository.deleteSessionsForUser(user.userId);
+    this.repository.deleteAllSessionsForUser(user.userId);
 
     return true;
   }
@@ -400,6 +400,7 @@ export class AuthService {
   }
 
   public logout(token: string): boolean {
-    return this.repository.deleteSession(token);
+    this.repository.deleteSession(token);
+    return true;
   }
 }
