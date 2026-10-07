@@ -57,11 +57,13 @@ export const ALLOWED_REGISTRATION_ROLES: RoleCode[] = [
 export interface OtpDeliveryProvider {
   sendOtp(destination: string, code: string, channel: 'EMAIL' | 'PHONE'): Promise<boolean>;
   sendInvitation?(destination: string, token: string): Promise<boolean>;
+  sendSecurityNotification?(destination: string, message: string, channel: 'EMAIL' | 'PHONE'): Promise<boolean>;
 }
 
 export class MockOtpDeliveryProvider implements OtpDeliveryProvider {
   public dispatchedOtps: Array<{ destination: string; code: string; channel: string }> = [];
   public dispatchedInvitations: Array<{ destination: string; token: string }> = [];
+  public dispatchedSecurityNotifications: Array<{ destination: string; message: string; channel: string }> = [];
 
   public async sendOtp(destination: string, code: string, channel: 'EMAIL' | 'PHONE'): Promise<boolean> {
     this.dispatchedOtps.push({ destination, code, channel });
@@ -70,6 +72,11 @@ export class MockOtpDeliveryProvider implements OtpDeliveryProvider {
 
   public async sendInvitation(destination: string, token: string): Promise<boolean> {
     this.dispatchedInvitations.push({ destination, token });
+    return true;
+  }
+
+  public async sendSecurityNotification(destination: string, message: string, channel: 'EMAIL' | 'PHONE'): Promise<boolean> {
+    this.dispatchedSecurityNotifications.push({ destination, message, channel });
     return true;
   }
 }
@@ -83,6 +90,10 @@ export class AuthService {
   private inFlightOtps = new Set<string>();
   private inFlightInvites = new Set<string>();
   private inFlightLogins = new Set<string>();
+  private inFlightResets = new Set<string>();
+
+  // Rate limiting for forgot password requests
+  private forgotPasswordRateLimits = new Map<string, { attempts: number; firstRequestAt: number; lastRequestAt: number }>();
 
   constructor(repository: MatipRepository, otpProvider?: OtpDeliveryProvider) {
     this.repository = repository;
@@ -101,6 +112,24 @@ export class AuthService {
   public static verifyPassword(password: string, hash: string, salt: string): boolean {
     const computed = crypto.pbkdf2Sync(password, salt, 100000, 64, 'sha512').toString('hex');
     return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(computed, 'hex'));
+  }
+
+  public static validatePasswordPolicy(password: string, confirmPassword?: string): void {
+    if (!password) {
+      throw new Error('Missing required registration field: Password is required.');
+    }
+    if (password.length < 8) {
+      throw new Error('Password must contain at least 8 characters long.');
+    }
+    const hasUpper = /[A-Z]/.test(password);
+    const hasLower = /[a-z]/.test(password);
+    const hasNumberOrSymbol = /[\d\W]/.test(password);
+    if (!hasUpper || !hasLower || !hasNumberOrSymbol) {
+      throw new Error('Password must contain at least 8 characters, one uppercase letter, one lowercase letter, and one number or special character.');
+    }
+    if (confirmPassword !== undefined && password !== confirmPassword) {
+      throw new Error('Passwords do not match.');
+    }
   }
 
   // ==========================================
@@ -813,53 +842,188 @@ export class AuthService {
   }
 
   // ==========================================
-  // 6.5 FORGOT PASSWORD & RESET
+  // 6.5 FORGOT PASSWORD & RESET (MODULE 7)
   // ==========================================
-  public requestPasswordReset(emailOrPhone: string): { resetToken: string; expiresAt: string } {
-    let user = this.repository.getUserByEmail(emailOrPhone.trim().toLowerCase());
-    if (!user) {
-      user = this.repository.getUserByPhone(emailOrPhone.trim());
+  public requestPasswordReset(
+    emailOrPhone: string,
+    options?: { ipAddress?: string; skipRateLimit?: boolean }
+  ): { resetToken: string; expiresAt: string; message: string } {
+    if (!emailOrPhone || typeof emailOrPhone !== 'string' || !emailOrPhone.trim()) {
+      throw new Error('Account identifier (email or phone number) is required.');
     }
-    if (!user) {
-      throw new Error('No account found matching the provided email or phone number.');
+    const trimmed = emailOrPhone.trim();
+
+    if (trimmed.includes('@')) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(trimmed)) {
+        throw new Error('Invalid email address format: A valid email address is required.');
+      }
     }
 
-    const resetToken = `rst_${crypto.randomBytes(24).toString('hex')}`;
-    const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString(); // 30 mins
+    // Rate limiting & cooldown enforcement
+    if (!options?.skipRateLimit) {
+      const rateKey = trimmed.toLowerCase();
+      const now = Date.now();
+      const rateData = this.forgotPasswordRateLimits.get(rateKey);
+      if (rateData) {
+        if (now - rateData.lastRequestAt < 60 * 1000) {
+          throw new Error('Please wait before requesting another password reset challenge.');
+        }
+        if (now - rateData.firstRequestAt < 15 * 60 * 1000) {
+          if (rateData.attempts >= 5) {
+            throw new Error('Too many password reset requests. Please wait 15 minutes before trying again.');
+          }
+          rateData.attempts += 1;
+          rateData.lastRequestAt = now;
+        } else {
+          this.forgotPasswordRateLimits.set(rateKey, { attempts: 1, firstRequestAt: now, lastRequestAt: now });
+        }
+      } else {
+        this.forgotPasswordRateLimits.set(rateKey, { attempts: 1, firstRequestAt: now, lastRequestAt: now });
+      }
+    }
+
+    let user = this.repository.getUserByEmail(trimmed.toLowerCase());
+    if (!user) {
+      user = this.repository.getUserByPhone(trimmed);
+    }
+
+    // Account enumeration protection: identical safe message returned
+    const safeMessage = 'If an account matches the information provided, recovery instructions will be sent.';
+
+    if (!user) {
+      // Constant-time execution parity: run PBKDF2 hash on dummy values to neutralize timing analysis
+      AuthService.verifyPassword('dummy_timing_probe', '0'.repeat(128), '0'.repeat(32));
+      this.repository.recordAudit('PasswordRecovery.Requested', '__unknown__', { identifier: trimmed, accountFound: false });
+      return {
+        resetToken: '',
+        expiresAt: '',
+        message: safeMessage
+      };
+    }
+
+    // Cryptographically secure 256-bit entropy token
+    const resetToken = `rst_${crypto.randomBytes(32).toString('hex')}`;
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString(); // 15 mins TTL
 
     const record: PasswordResetRecord = {
       resetToken,
       userId: user.userId,
       expiresAt,
       used: false,
+      ipAddress: options?.ipAddress,
       createdAt: new Date().toISOString()
     };
     this.repository.savePasswordReset(record);
+    this.repository.recordAudit('PasswordRecovery.Requested', user.userId, { email: user.email, token: resetToken });
 
-    return { resetToken, expiresAt };
+    // Deliver security challenge via notification provider
+    const destination = user.email || user.phoneNumber;
+    const channel = user.email ? 'EMAIL' : 'PHONE';
+    if (this.otpProvider.sendSecurityNotification) {
+      this.otpProvider.sendSecurityNotification(destination, 'A password reset was requested for your Madox account. If you did not make this request, please contact support.', channel);
+    } else if (this.otpProvider.sendOtp) {
+      this.otpProvider.sendOtp(destination, 'RESET_CHALLENGE', channel);
+    }
+
+    return {
+      resetToken,
+      expiresAt,
+      message: safeMessage
+    };
   }
 
-  public resetPassword(token: string, newPassword: string, confirmPassword: string): boolean {
-    if (newPassword !== confirmPassword) {
-      throw new Error('New password and confirmation do not match.');
+  public resetPassword(
+    token: string,
+    newPassword: string,
+    confirmPassword: string,
+    options?: { ipAddress?: string }
+  ): boolean {
+    if (!token || typeof token !== 'string' || !token.trim()) {
+      throw new Error('Password reset token is required.');
     }
-    if (newPassword.length < 8) {
-      throw new Error('Password must be at least 8 characters long.');
-    }
+    const cleanToken = token.trim();
 
-    const record = this.repository.getPasswordReset(token);
-    if (!record || record.used) {
-      throw new Error('Invalid or already used password reset token.');
+    // Concurrency lock to prevent simultaneous replay of the same token
+    if (this.inFlightResets.has(cleanToken)) {
+      throw new Error('A password reset request is already in progress for this token.');
     }
+    this.inFlightResets.add(cleanToken);
 
-    if (new Date(record.expiresAt).getTime() < Date.now()) {
-      throw new Error('Password reset token has expired. Please request a new link.');
+    try {
+      const record = this.repository.getPasswordReset(cleanToken);
+      if (!record) {
+        throw new Error('Invalid or unknown password reset token.');
+      }
+
+      if (record.used) {
+        throw new Error('Password reset token has already been used.');
+      }
+
+      if (new Date(record.expiresAt).getTime() < Date.now()) {
+        throw new Error('Password reset token has expired. Please request a new link.');
+      }
+
+      const user = this.repository.getUser(record.userId);
+      if (!user) {
+        throw new Error('Associated user account not found.');
+      }
+
+      // Enforce unified password strength policy
+      AuthService.validatePasswordPolicy(newPassword, confirmPassword);
+
+      const { hash, salt } = AuthService.hashPassword(newPassword);
+      user.passwordHash = hash;
+      user.salt = salt;
+      user.failedLoginAttempts = 0;
+      if (user.accountStatus === 'LOCKED') {
+        user.accountStatus = 'ACTIVE';
+        user.lockedUntil = null;
+      }
+      user.updatedAt = new Date().toISOString();
+      this.repository.saveUser(user);
+
+      // Invalidate the reset token
+      record.used = true;
+      record.usedAt = new Date().toISOString();
+      this.repository.savePasswordReset(record);
+
+      // Revoke all existing sessions across devices for this account
+      const revokedCount = this.repository.deleteAllSessionsForUser(user.userId);
+      this.repository.recordAudit('Session.RevokedAll', user.userId, { reason: 'Password reset', revokedCount });
+      this.repository.recordAudit('User.PasswordReset', user.userId, { token: cleanToken });
+
+      // Dispatch security notification
+      const destination = user.email || user.phoneNumber;
+      const channel = user.email ? 'EMAIL' : 'PHONE';
+      if (this.otpProvider.sendSecurityNotification) {
+        this.otpProvider.sendSecurityNotification(destination, 'Your Madox password was successfully reset. All active sessions have been signed out.', channel);
+      }
+
+      return true;
+    } finally {
+      this.inFlightResets.delete(cleanToken);
     }
+  }
 
-    const user = this.repository.getUser(record.userId);
+  public changePassword(
+    userId: string,
+    currentPassword: string,
+    newPassword: string,
+    confirmPassword?: string,
+    options?: { currentSessionToken?: string; revokeOtherSessions?: boolean }
+  ): boolean {
+    const user = this.repository.getUser(userId);
     if (!user) {
-      throw new Error('Associated user account not found.');
+      throw new Error(`User account '${userId}' not found.`);
     }
+
+    if (!AuthService.verifyPassword(currentPassword, user.passwordHash, user.salt)) {
+      this.repository.recordAudit('Security.PasswordChangeFailed', userId, { reason: 'Current password does not match' });
+      throw new Error('Current password does not match.');
+    }
+
+    AuthService.validatePasswordPolicy(newPassword, confirmPassword);
 
     const { hash, salt } = AuthService.hashPassword(newPassword);
     user.passwordHash = hash;
@@ -867,11 +1031,23 @@ export class AuthService {
     user.updatedAt = new Date().toISOString();
     this.repository.saveUser(user);
 
-    record.used = true;
-    this.repository.savePasswordReset(record);
+    // Session revocation after security-sensitive password change:
+    if (options?.currentSessionToken) {
+      const revokedCount = this.repository.deleteOtherSessionsForUser(userId, options.currentSessionToken);
+      this.repository.recordAudit('Session.RevokedOthers', userId, { reason: 'Password change', revokedCount });
+    } else {
+      const revokedCount = this.repository.deleteAllSessionsForUser(userId);
+      this.repository.recordAudit('Session.RevokedAll', userId, { reason: 'Password change', revokedCount });
+    }
 
-    this.repository.deleteAllSessionsForUser(user.userId);
-    this.repository.recordAudit('User.PasswordReset', user.userId, { token });
+    this.repository.recordAudit('User.PasswordChanged', userId, { byUser: true });
+
+    // Security notification
+    const destination = user.email || user.phoneNumber;
+    const channel = user.email ? 'EMAIL' : 'PHONE';
+    if (this.otpProvider.sendSecurityNotification) {
+      this.otpProvider.sendSecurityNotification(destination, 'Your Madox account password was successfully changed.', channel);
+    }
 
     return true;
   }

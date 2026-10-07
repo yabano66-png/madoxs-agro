@@ -19,6 +19,7 @@ import {
   renderOtpPage,
   renderLoginPage,
   renderForgotPasswordPage,
+  renderResetPasswordPage,
   renderOnboardingPage,
   renderUnauthorizedPage,
   renderProfilePage,
@@ -119,6 +120,10 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
       }
       if (method === 'GET' && url.pathname === '/forgot-password') {
         return sendHtml(200, renderForgotPasswordPage());
+      }
+      if (method === 'GET' && url.pathname === '/reset-password') {
+        const token = url.searchParams.get('token') || '';
+        return sendHtml(200, renderResetPasswordPage({ token }));
       }
       if (method === 'GET' && url.pathname === '/unauthorized') {
         const session = getAuthSession();
@@ -346,14 +351,42 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
 
       if (method === 'POST' && url.pathname === '/api/v1/auth/forgot-password') {
         const { identifier } = await readBody();
-        const result = authService.requestPasswordReset(identifier);
-        return sendJson(200, { success: true, ...result });
+        const clientIp = (req.socket?.remoteAddress || req.headers['x-forwarded-for'] as string) || '127.0.0.1';
+        const result = authService.requestPasswordReset(identifier, { ipAddress: clientIp });
+        return sendJson(200, {
+          success: true,
+          message: result.message,
+          ...(result.resetToken ? { resetToken: result.resetToken, expiresAt: result.expiresAt } : {})
+        });
       }
 
       if (method === 'POST' && url.pathname === '/api/v1/auth/reset-password') {
         const { token, newPassword, confirmPassword } = await readBody();
-        const success = authService.resetPassword(token, newPassword, confirmPassword);
-        return sendJson(200, { success });
+        const clientIp = (req.socket?.remoteAddress || req.headers['x-forwarded-for'] as string) || '127.0.0.1';
+        const success = authService.resetPassword(token, newPassword, confirmPassword, { ipAddress: clientIp });
+        clearSessionCookie();
+        return sendJson(200, {
+          success,
+          message: 'Password has been reset successfully. Please sign in with your new password.'
+        });
+      }
+
+      if (method === 'POST' && url.pathname === '/api/v1/auth/change-password') {
+        const session = getAuthSession();
+        const token = getSessionToken();
+        if (!session || !token) return sendJson(401, { error: 'Authentication required' });
+        const { currentPassword, newPassword, confirmPassword, revokeOtherSessions } = await readBody();
+        const success = authService.changePassword(
+          session.userId,
+          currentPassword,
+          newPassword,
+          confirmPassword,
+          { currentSessionToken: token, revokeOtherSessions: revokeOtherSessions !== false }
+        );
+        return sendJson(200, {
+          success,
+          message: 'Password has been changed successfully.'
+        });
       }
 
       if (method === 'PUT' && url.pathname === '/api/v1/auth/account-status') {

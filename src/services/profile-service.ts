@@ -121,24 +121,14 @@ export class ProfileService {
   /**
    * 7.2 In-session password update requiring current password validation
    */
-  public changePassword(userId: string, currentPassword: string, newPassword: string): boolean {
-    const user = this.repository.getUser(userId);
-    if (!user) throw new Error(`User account '${userId}' not found.`);
-
-    if (!AuthService.verifyPassword(currentPassword, user.passwordHash, user.salt)) {
-      throw new Error('Current password does not match.');
-    }
-
-    if (newPassword.length < 8) {
-      throw new Error('New password must be at least 8 characters long.');
-    }
-
-    const { hash, salt } = AuthService.hashPassword(newPassword);
-    user.passwordHash = hash;
-    user.salt = salt;
-    user.updatedAt = new Date().toISOString();
-    this.repository.saveUser(user);
-
-    return true;
+  public changePassword(
+    userId: string,
+    currentPassword: string,
+    newPassword: string,
+    confirmPassword?: string,
+    options?: { currentSessionToken?: string; revokeOtherSessions?: boolean }
+  ): boolean {
+    const authService = new AuthService(this.repository);
+    return authService.changePassword(userId, currentPassword, newPassword, confirmPassword || newPassword, options);
   }
 }

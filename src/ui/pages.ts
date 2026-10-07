@@ -29,6 +29,7 @@ export {
   renderRegisterPage,
   renderOtpPage,
   renderForgotPasswordPage,
+  renderResetPasswordPage,
   renderOnboardingPage,
   renderUnauthorizedPage
 } from './views/auth-views.ts';

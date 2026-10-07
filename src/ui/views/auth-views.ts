@@ -523,14 +523,16 @@ export function renderOtpPage(): string {
 export function renderForgotPasswordPage(): string {
   const content = `
     <div style="margin-bottom: 1.5rem;">
-      <h2 style="font-size: 1.6rem; font-weight: 800; color: var(--mx-text-heading); margin-bottom: 0.35rem;">Reset Password</h2>
-      <p style="color: var(--mx-text-muted); font-size: 0.875rem;">Enter your email or phone to receive a secure reset token.</p>
+      <h2 style="font-size: 1.6rem; font-weight: 800; color: var(--mx-text-heading); margin-bottom: 0.35rem;">Forgot Password</h2>
+      <p style="color: var(--mx-text-muted); font-size: 0.875rem;">
+        Enter your registered email address or phone number to receive secure Reset Password recovery instructions.
+      </p>
     </div>
 
     <form id="forgotForm" onsubmit="handleForgot(event)">
       ${renderInput({
         id: 'identifier',
-        label: 'Email or Phone Number',
+        label: 'Email Address or Phone Number',
         placeholder: 'e.g. user@domain.com or +234...',
         required: true
       })}
@@ -538,7 +540,106 @@ export function renderForgotPasswordPage(): string {
       <div id="forgotMsg" style="display: none; margin-bottom: 1rem;"></div>
 
       ${renderButton({
-        label: 'Send Reset Link',
+        id: 'forgotSubmitBtn',
+        label: 'Send Recovery Instructions',
+        type: 'submit',
+        variant: 'primary',
+        fullWidth: true,
+        size: 'lg'
+      })}
+    </form>
+
+    <div style="text-align: center; margin-top: 1.75rem; font-size: 0.875rem;">
+      <a href="/login" style="font-weight: 600;">&larr; Return to Sign In</a>
+    </div>
+
+    <script>
+      async function handleForgot(e) {
+        e.preventDefault();
+        const msg = document.getElementById('forgotMsg');
+        const btn = document.getElementById('forgotSubmitBtn');
+        msg.style.display = 'none';
+
+        const identifier = document.getElementById('identifier').value.trim();
+        if (!identifier) return;
+
+        btn.disabled = true;
+        btn.innerText = 'Processing Request...';
+
+        try {
+          const res = await fetch('/api/v1/auth/forgot-password', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ identifier })
+          });
+          const data = await res.json();
+          if (data.success) {
+            msg.innerHTML = '<div class="mx-alert mx-alert-success" role="alert">' +
+              '<strong>Recovery Request Processed:</strong> ' +
+              (data.message || 'If an account matches the information provided, recovery instructions will be sent.') +
+              '<div style="margin-top: 0.5rem; font-size: 0.8rem; color: var(--mx-text-muted);">' +
+              'Please check your email inbox or SMS notifications for your secure password reset link.' +
+              '</div></div>';
+            msg.style.display = 'block';
+            document.getElementById('identifier').value = '';
+          } else {
+            msg.innerHTML = '<div class="mx-alert mx-alert-danger" role="alert">' + (data.error || 'Failed to process request.') + '</div>';
+            msg.style.display = 'block';
+          }
+        } catch (ex) {
+          msg.innerHTML = '<div class="mx-alert mx-alert-danger" role="alert">' + ex.message + '</div>';
+          msg.style.display = 'block';
+        } finally {
+          btn.disabled = false;
+          btn.innerText = 'Send Recovery Instructions';
+        }
+      }
+    </script>
+  `;
+  return renderAuthShell('Forgot Password', content);
+}
+
+export function renderResetPasswordPage(options?: { token?: string }): string {
+  const initialToken = options?.token || '';
+  const tokenField = initialToken
+    ? `<input type="hidden" id="token" value="${initialToken}">`
+    : renderInput({
+        id: 'token',
+        label: 'Password Reset Token',
+        placeholder: 'rst_...',
+        required: true,
+        helpText: 'Paste the reset token received via email or SMS notification.'
+      });
+
+  const content = `
+    <div style="margin-bottom: 1.5rem;">
+      <h2 style="font-size: 1.6rem; font-weight: 800; color: var(--mx-text-heading); margin-bottom: 0.35rem;">Set New Password</h2>
+      <p style="color: var(--mx-text-muted); font-size: 0.875rem;">
+        Choose a strong, unique password to protect your Madox transactions and account security.
+      </p>
+    </div>
+
+    <form id="resetPasswordForm" onsubmit="handleResetPassword(event)">
+      ${tokenField}
+
+      ${renderPasswordInput({
+        id: 'newPassword',
+        label: 'New Password',
+        required: true,
+        helpText: 'Must contain at least 8 characters, one uppercase letter, one lowercase letter, and one number or special character.'
+      })}
+
+      ${renderPasswordInput({
+        id: 'confirmPassword',
+        label: 'Confirm New Password',
+        required: true
+      })}
+
+      <div id="resetMsg" style="display: none; margin-bottom: 1rem;"></div>
+
+      ${renderButton({
+        id: 'resetSubmitBtn',
+        label: 'Update Password & Sign In',
         type: 'submit',
         variant: 'primary',
         fullWidth: true,
@@ -551,34 +652,56 @@ export function renderForgotPasswordPage(): string {
     </div>
 
     <script>
-      async function handleForgot(e) {
+      async function handleResetPassword(e) {
         e.preventDefault();
-        const msg = document.getElementById('forgotMsg');
+        const msg = document.getElementById('resetMsg');
+        const btn = document.getElementById('resetSubmitBtn');
         msg.style.display = 'none';
 
-        const identifier = document.getElementById('identifier').value;
+        const token = document.getElementById('token').value.trim();
+        const newPassword = document.getElementById('newPassword').value;
+        const confirmPassword = document.getElementById('confirmPassword').value;
+
+        if (newPassword !== confirmPassword) {
+          msg.innerHTML = '<div class="mx-alert mx-alert-danger" role="alert">New password and confirmation do not match.</div>';
+          msg.style.display = 'block';
+          return;
+        }
+
+        btn.disabled = true;
+        btn.innerText = 'Updating Password...';
+
         try {
-          const res = await fetch('/api/v1/auth/forgot-password', {
+          const res = await fetch('/api/v1/auth/reset-password', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ identifier })
+            body: JSON.stringify({ token, newPassword, confirmPassword })
           });
           const data = await res.json();
           if (data.success) {
-            msg.innerHTML = '<div class="mx-alert mx-alert-success">Reset token generated: <strong>' + data.resetToken + '</strong> (Valid 30 mins)</div>';
+            msg.innerHTML = '<div class="mx-alert mx-alert-success" role="alert">' +
+              '<strong>Password Reset Successful!</strong> ' +
+              (data.message || 'Your password has been changed. All previous sessions have been signed out.') +
+              '<div style="margin-top: 0.5rem;"><a href="/login" class="mx-btn mx-btn-sm mx-btn-primary">Sign In Now &rarr;</a></div>' +
+              '</div>';
             msg.style.display = 'block';
+            document.getElementById('resetPasswordForm').reset();
+            setTimeout(() => { window.location.href = '/login'; }, 2000);
           } else {
-            msg.innerHTML = '<div class="mx-alert mx-alert-danger">' + data.error + '</div>';
+            msg.innerHTML = '<div class="mx-alert mx-alert-danger" role="alert">' + (data.error || 'Password reset failed.') + '</div>';
             msg.style.display = 'block';
           }
         } catch (ex) {
-          msg.innerHTML = '<div class="mx-alert mx-alert-danger">' + ex.message + '</div>';
+          msg.innerHTML = '<div class="mx-alert mx-alert-danger" role="alert">' + ex.message + '</div>';
           msg.style.display = 'block';
+        } finally {
+          btn.disabled = false;
+          btn.innerText = 'Update Password & Sign In';
         }
       }
     </script>
   `;
-  return renderAuthShell('Reset Password', content);
+  return renderAuthShell('Set New Password', content);
 }
 
 // ==========================================

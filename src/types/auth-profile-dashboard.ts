@@ -124,7 +124,35 @@ export interface PasswordResetRecord {
   userId: string;
   expiresAt: string;
   used: boolean;
+  usedAt?: string;
+  ipAddress?: string;
   createdAt: string;
+}
+
+export interface ForgotPasswordRequest {
+  identifier: string;
+  ipAddress?: string;
+}
+
+export interface ForgotPasswordResult {
+  success: boolean;
+  message: string;
+  resetToken?: string;
+  expiresAt?: string;
+}
+
+export interface ResetPasswordRequest {
+  token: string;
+  newPassword: string;
+  confirmPassword: string;
+  ipAddress?: string;
+}
+
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword?: string;
+  revokeOtherSessions?: boolean;
 }
 
 export interface SessionToken {
