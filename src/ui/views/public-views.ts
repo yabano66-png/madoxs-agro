@@ -81,8 +81,8 @@ export function renderHomePage(): string {
 <body>
   <!-- Header Navigation -->
   <header class="mx-landing-header">
-    <div style="display: flex; align-items: center; gap: 0.75rem; font-weight: 800; font-size: 1.3rem;">
-      ${renderIcon('leaf', { size: 26 })}
+    <div style="display: flex; align-items: center; gap: 0.85rem; font-weight: 800; font-size: 1.3rem;">
+      <img src="/assets/logo.png" alt="Madox Logo" style="height: 40px; width: auto; object-fit: contain; border-radius: 6px; background: #ffffff; padding: 2px; box-shadow: 0 2px 4px rgba(0,0,0,0.15);">
       <span>MADOX <span style="color: var(--mx-brand-accent-light);">AGRICULTURE</span></span>
     </div>
 
@@ -237,12 +237,22 @@ export function renderHomePage(): string {
   <!-- Footer -->
   <footer class="mx-landing-footer">
     <div class="mx-container" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1.5rem;">
-      <div style="display: flex; align-items: center; gap: 0.75rem;">
-        ${renderIcon('leaf', { size: 22 })}
-        <span style="font-weight: 700; color: #ffffff;">MADOX AGRICULTURAL TRANSACTION & INTELLIGENCE PLATFORM</span>
+      <div style="display: flex; align-items: center; gap: 0.85rem;">
+        <img src="/assets/logo.png" alt="Madox Logo" style="height: 36px; width: auto; object-fit: contain; border-radius: 6px; background: #ffffff; padding: 2px;">
+        <div>
+          <span style="font-weight: 700; color: #ffffff; display: block;">MADOX AGRICULTURAL TRANSACTION & INTELLIGENCE PLATFORM</span>
+          <span style="font-size: 0.8125rem; color: #94a3b8;">Madox Consulting Ltd &bull; Technology Infrastructure for Agribusiness</span>
+        </div>
       </div>
-      <div>
-        &copy; 2026 Madox Consulting Ltd. All Rights Reserved. Master Architecture v2.0.
+      <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 0.35rem; font-size: 0.875rem; color: #94a3b8;">
+        <div style="display: flex; gap: 1rem; align-items: center;">
+          <a href="mailto:Madoxconsult@gmail.com" style="color: #86efac; text-decoration: none; font-weight: 600;">Madoxconsult@gmail.com</a>
+          <span>&bull;</span>
+          <a href="tel:09167041994" style="color: #86efac; text-decoration: none; font-weight: 600;">+234 916 704 1994 (09167041994)</a>
+        </div>
+        <div style="font-size: 0.8125rem;">
+          &copy; 2026 Madox Consulting Ltd. All Rights Reserved. Master Architecture v2.0.
+        </div>
       </div>
     </div>
   </footer>

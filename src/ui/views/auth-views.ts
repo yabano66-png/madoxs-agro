@@ -87,9 +87,12 @@ function renderAuthShell(title: string, formCardHtml: string): string {
   <div class="mx-auth-layout">
     <!-- Brand / Trust Column -->
     <div class="mx-auth-hero">
-      <div style="display: flex; align-items: center; gap: 0.75rem;">
-        ${renderIcon('leaf', { size: 30 })}
-        <span style="font-size: 1.35rem; font-weight: 800; letter-spacing: -0.02em;">MADOX <span>AGRICULTURE</span></span>
+      <div style="display: flex; align-items: center; gap: 0.85rem;">
+        <img src="/assets/logo.png" alt="Madox Logo" style="height: 44px; width: auto; object-fit: contain; border-radius: 6px; background: #ffffff; padding: 3px; box-shadow: 0 2px 6px rgba(0,0,0,0.2);">
+        <div>
+          <span style="font-size: 1.35rem; font-weight: 800; letter-spacing: -0.02em; display: block; color: #ffffff;">MADOX <span>AGRICULTURE</span></span>
+          <span style="font-size: 0.75rem; color: #a7f3d0; letter-spacing: 0.05em; text-transform: uppercase;">Madox Consulting Ltd</span>
+        </div>
       </div>
 
       <div>
@@ -116,8 +119,11 @@ function renderAuthShell(title: string, formCardHtml: string): string {
         </div>
       </div>
 
-      <div style="font-size: 0.8125rem; color: #64748b; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 1.5rem;">
-        &copy; 2026 Madox Consulting Ltd. All Rights Reserved. Cryptographic SHA-256 audit ledger active.
+      <div style="font-size: 0.8125rem; color: #94a3b8; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 1.25rem;">
+        <div>&copy; 2026 Madox Consulting Ltd. All Rights Reserved. Cryptographic audit ledger active.</div>
+        <div style="margin-top: 0.35rem; color: #cbd5e1;">
+          Support: <a href="mailto:Madoxconsult@gmail.com" style="color: #86efac; text-decoration: none; font-weight: 600;">Madoxconsult@gmail.com</a> &bull; <a href="tel:09167041994" style="color: #86efac; text-decoration: none; font-weight: 600;">+234 916 704 1994 (09167041994)</a>
+        </div>
       </div>
     </div>
 

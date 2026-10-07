@@ -176,8 +176,8 @@ export function renderAppShell(props: AppShellProps): string {
   <div class="mx-shell">
     <!-- Desktop & Mobile Sidebar -->
     <aside class="mx-sidebar" id="mxSidebar" aria-label="Main Navigation">
-      <div class="mx-sidebar-brand">
-        ${renderIcon('leaf', { size: 24, className: 'brand-icon' })}
+      <div class="mx-sidebar-brand" style="display: flex; align-items: center; gap: 0.65rem;">
+        <img src="/assets/logo.png" alt="Madox Logo" style="height: 32px; width: auto; object-fit: contain; border-radius: 4px; background: #ffffff; padding: 2px;">
         <div>MADOX <span>AGRI</span></div>
       </div>
 

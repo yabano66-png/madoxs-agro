@@ -7,6 +7,8 @@
  */
 
 import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
 import { MatipRepository } from '../database/in-memory-store.ts';
 import { ProcurementService } from '../services/procurement-service.ts';
 import { FinancingService } from '../services/financing-service.ts';
@@ -238,6 +240,16 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
       if (method === 'GET' && url.pathname === '/assets/theme.css') {
         res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8' });
         return res.end(getMadoxThemeCss());
+      }
+      if (method === 'GET' && url.pathname === '/assets/logo.png') {
+        const logoPath = path.join(process.cwd(), 'assets', 'logo.png');
+        if (fs.existsSync(logoPath)) {
+          const img = fs.readFileSync(logoPath);
+          res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
+          return res.end(img);
+        }
+        res.writeHead(404, { 'Content-Type': 'text/plain' });
+        return res.end('Logo not found');
       }
 
       // ==========================================

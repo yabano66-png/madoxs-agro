@@ -26,7 +26,7 @@ async function bootstrap() {
     partyId: treasuryPartyId,
     partyType: 'ORGANIZATION',
     legalName: 'Madox Consulting Ltd Treasury',
-    phoneNumber: '+2348000000000',
+    phoneNumber: '+2349167041994',
     kycTier: 'TIER_3_BIOMETRIC_LEGAL',
     roles: ['MADOX_ADMIN'],
     settlementAccount: {
@@ -39,9 +39,23 @@ async function bootstrap() {
     updatedAt: new Date().toISOString()
   });
 
-  // 2. Seed Administrator User
-  const adminReg = await authService.register({
+  // 2. Seed Official Madox Executive Administrator
+  const execAdminReg = await authService.register({
     firstName: 'Madox',
+    lastName: 'Consulting',
+    email: 'Madoxconsult@gmail.com',
+    phoneNumber: '+2349167041994',
+    password: 'AdminPassword2026!',
+    confirmPassword: 'AdminPassword2026!',
+    initialRole: 'MADOX_ADMIN',
+    termsAccepted: true
+  }, { allowPrivileged: true });
+  const execAdminOtp = repo.getLatestOtpForUser(execAdminReg.user.userId);
+  if (execAdminOtp) authService.verifyOtp(execAdminReg.user.userId, execAdminOtp.code);
+
+  // Seed Legacy admin@madox.com for backward compatibility
+  const adminReg = await authService.register({
+    firstName: 'System',
     lastName: 'Admin',
     email: 'admin@madox.com',
     phoneNumber: '+2348000000001',
@@ -114,10 +128,14 @@ async function bootstrap() {
     console.log(`  -> Role Dashboard        : http://localhost:${port}/dashboard`);
     console.log(`  -> REST API Health       : http://localhost:${port}/api/v1/health`);
     console.log('\n Default Demo Credentials:');
-    console.log('  1. Farmer Account:');
+    console.log('  1. Official Executive Admin:');
+    console.log('     Email    : Madoxconsult@gmail.com');
+    console.log('     Phone    : 09167041994 (+2349167041994)');
+    console.log('     Password : AdminPassword2026!');
+    console.log('  2. Farmer Account:');
     console.log('     Email    : farmer@madox.com');
     console.log('     Password : FarmerPassword2026!');
-    console.log('  2. Administrator Account:');
+    console.log('  3. System Admin:');
     console.log('     Email    : admin@madox.com');
     console.log('     Password : AdminPassword2026!');
     console.log('='.repeat(78) + '\n');
