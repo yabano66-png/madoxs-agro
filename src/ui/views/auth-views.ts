@@ -162,6 +162,10 @@ export function renderLoginPage(): string {
       })}
 
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+        <label class="mx-checkbox-label" style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; cursor: pointer;">
+          <input type="checkbox" id="rememberMe" class="mx-checkbox">
+          <span>Remember me for 7 days</span>
+        </label>
         <a href="/forgot-password" style="font-size: 0.8125rem; font-weight: 600;">Forgot password?</a>
       </div>
 
@@ -190,19 +194,30 @@ export function renderLoginPage(): string {
 
         const email = document.getElementById('email').value;
         const password = document.getElementById('password').value;
+        const rememberMe = document.getElementById('rememberMe').checked;
+
+        const urlParams = new URLSearchParams(window.location.search);
+        let returnUrl = urlParams.get('returnUrl') || '';
+        if (!returnUrl.startsWith('/') || returnUrl.startsWith('//') || returnUrl.startsWith('/\\\\') || returnUrl.includes(':')) {
+          returnUrl = '/dashboard';
+        }
 
         try {
           const res = await fetch('/api/v1/auth/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email, password })
+            body: JSON.stringify({ email, password, rememberMe })
           });
           const data = await res.json();
           if (data.success) {
             localStorage.setItem('matip_token', data.session.token);
-            window.location.href = '/dashboard';
+            window.location.href = data.redirectUrl || returnUrl;
           } else {
-            errBox.querySelector('div:last-child').innerText = data.error || 'Authentication failed';
+            if (data.error && data.error.includes('not been verified')) {
+              errBox.querySelector('div:last-child').innerHTML = data.error + ' <div style="margin-top:0.5rem;"><a href="/verify-otp" class="mx-btn mx-btn-sm mx-btn-outline">Go to Verification &rarr;</a></div>';
+            } else {
+              errBox.querySelector('div:last-child').innerText = data.error || 'Authentication failed';
+            }
             errBox.style.display = 'block';
           }
         } catch (ex) {
@@ -213,6 +228,49 @@ export function renderLoginPage(): string {
     </script>
   `;
   return renderAuthShell('Sign In', content);
+}
+
+export function renderUnauthorizedPage(options?: { userRole?: string; requiredRoles?: string[]; returnUrl?: string }): string {
+  const userRole = options?.userRole || 'GUEST';
+  const reqRoles = options?.requiredRoles && options.requiredRoles.length > 0 ? options.requiredRoles.join(', ') : 'Privileged Role';
+  const content = `
+    <div style="text-align: center; padding: 2.5rem 1rem;">
+      <div style="display: inline-flex; align-items: center; justify-content: center; width: 68px; height: 68px; border-radius: 50%; background: rgba(229, 62, 62, 0.1); color: var(--mx-danger, #e53e3e); margin-bottom: 1.5rem; border: 2px solid rgba(229, 62, 62, 0.2);">
+        ${renderIcon('alert-triangle', { size: 36 })}
+      </div>
+      <h2 style="font-size: 1.85rem; font-weight: 800; color: var(--mx-text-heading); margin-bottom: 0.5rem;">403 — Access Denied</h2>
+      <p style="color: var(--mx-text-muted); font-size: 0.95rem; max-width: 440px; margin: 0 auto 1.5rem; line-height: 1.5;">
+        You are authenticated, but your current account roles do not permit access to this section of the Madox platform.
+      </p>
+
+      <div style="background: var(--mx-surface-muted); border: 1px solid var(--mx-border); border-radius: var(--mx-radius-md); padding: 1.25rem; margin-bottom: 2rem; text-align: left; font-size: 0.875rem;">
+        <div style="margin-bottom: 0.75rem; display: flex; justify-content: space-between; align-items: center;">
+          <span style="color: var(--mx-text-muted);">Current Active Role:</span>
+          <span class="mx-badge mx-badge-neutral">${userRole}</span>
+        </div>
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <span style="color: var(--mx-text-muted);">Required Permission:</span>
+          <span class="mx-badge mx-badge-danger">${reqRoles}</span>
+        </div>
+      </div>
+
+      <div style="display: flex; gap: 0.75rem; justify-content: center;">
+        <a href="/dashboard" class="mx-btn mx-btn-primary mx-btn-md">Return to Authorized Dashboard</a>
+        <button onclick="handleLogout()" class="mx-btn mx-btn-secondary mx-btn-md">Sign Out</button>
+      </div>
+    </div>
+
+    <script>
+      async function handleLogout() {
+        try {
+          await fetch('/api/v1/auth/logout', { method: 'POST' });
+        } catch {}
+        localStorage.removeItem('matip_token');
+        window.location.href = '/login';
+      }
+    </script>
+  `;
+  return renderAuthShell('403 Forbidden — Access Denied', content);
 }
 
 export function renderRegisterPage(): string {

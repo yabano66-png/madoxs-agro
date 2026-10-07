@@ -288,6 +288,7 @@ export class MatipRepository {
     const id = this.userByPhone.get(phone);
     return id ? this.users.get(id) : undefined;
   }
+  public getAllUsers(): UserAccount[] { return [...this.users.values()]; }
   public updateUser(user: UserAccount): UserAccount { return this.saveUser(user); }
   public getUserCount(): number { return this.users.size; }
 
@@ -332,11 +333,28 @@ export class MatipRepository {
     return session;
   }
   public getSession(token: string): SessionToken | undefined { return this.sessions.get(token); }
+  public updateSession(session: SessionToken): SessionToken {
+    this.sessions.set(session.token, session);
+    return session;
+  }
   public deleteSession(token: string): void { this.sessions.delete(token); }
   public deleteAllSessionsForUser(userId: string): void {
     for (const [key, session] of this.sessions.entries()) {
       if (session.userId === userId) this.sessions.delete(key);
     }
+  }
+  public getSessionsForUser(userId: string): SessionToken[] {
+    return Array.from(this.sessions.values()).filter(s => s.userId === userId && !s.isRevoked);
+  }
+  public deleteOtherSessionsForUser(userId: string, currentToken: string): number {
+    let count = 0;
+    for (const [key, session] of this.sessions.entries()) {
+      if (session.userId === userId && key !== currentToken) {
+        this.sessions.delete(key);
+        count++;
+      }
+    }
+    return count;
   }
 
   // ============================================================

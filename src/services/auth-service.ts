@@ -30,7 +30,10 @@ import type {
   OrganizationInvitation,
   OnboardingProfileInput,
   OnboardingOrganizationInput,
-  AcceptInvitationInput
+  AcceptInvitationInput,
+  LoginInput,
+  AuthContext,
+  LoginResult
 } from '../types/auth-profile-dashboard.ts';
 
 export const PRIVILEGED_ROLES: RoleCode[] = [
@@ -79,6 +82,7 @@ export class AuthService {
   private inFlightRegistrations = new Set<string>();
   private inFlightOtps = new Set<string>();
   private inFlightInvites = new Set<string>();
+  private inFlightLogins = new Set<string>();
 
   constructor(repository: MatipRepository, otpProvider?: OtpDeliveryProvider) {
     this.repository = repository;
@@ -714,51 +718,98 @@ export class AuthService {
   // ==========================================
   // 6.4 LOGIN WITH RATE LIMITING & LOCKOUT
   // ==========================================
-  public login(email: string, password: string): { user: UserAccount; session: SessionToken } {
-    const user = this.repository.getUserByEmail(email.trim().toLowerCase());
-    if (!user) {
-      throw new Error('Invalid email or password.');
-    }
+  public login(
+    inputOrEmail: string | LoginInput,
+    rawPassword?: string,
+    options?: { rememberMe?: boolean; ipAddress?: string; userAgent?: string }
+  ): { user: UserAccount; session: SessionToken; token: string; redirectUrl: string } {
+    const email = typeof inputOrEmail === 'string'
+      ? inputOrEmail.trim().toLowerCase()
+      : inputOrEmail.email.trim().toLowerCase();
+    const password = typeof inputOrEmail === 'string'
+      ? (rawPassword || '')
+      : inputOrEmail.password;
+    const rememberMe = typeof inputOrEmail === 'object'
+      ? (inputOrEmail.rememberMe ?? options?.rememberMe ?? false)
+      : (options?.rememberMe ?? false);
+    const ipAddress = typeof inputOrEmail === 'object'
+      ? (inputOrEmail.ipAddress || options?.ipAddress || '127.0.0.1')
+      : (options?.ipAddress || '127.0.0.1');
+    const userAgent = typeof inputOrEmail === 'object'
+      ? (inputOrEmail.userAgent || options?.userAgent || 'Unknown')
+      : (options?.userAgent || 'Unknown');
 
-    if (user.accountStatus === 'SUSPENDED') {
-      throw new Error('Your account has been suspended. Please contact customer support.');
+    const lockKey = `login_${email}`;
+    if (this.inFlightLogins.has(lockKey)) {
+      throw new Error(`A login request for '${email}' is currently in progress.`);
     }
-    if (user.accountStatus === 'DISABLED') {
-      throw new Error('Your account has been disabled. Please contact customer support.');
-    }
+    this.inFlightLogins.add(lockKey);
 
-    if (user.lockedUntil && new Date(user.lockedUntil).getTime() > Date.now()) {
-      const remainingMinutes = Math.ceil((new Date(user.lockedUntil).getTime() - Date.now()) / (60 * 1000));
-      throw new Error(`Account locked for 15 minutes due to multiple failed login attempts. Please try again in ${remainingMinutes} minute(s).`);
-    }
-
-    const isValid = AuthService.verifyPassword(password, user.passwordHash, user.salt);
-    if (!isValid) {
-      user.failedLoginAttempts += 1;
-      if (user.failedLoginAttempts >= 5) {
-        user.accountStatus = 'LOCKED';
-        user.lockedUntil = new Date(Date.now() + 15 * 60 * 1000).toISOString(); // 15 mins
-        this.repository.saveUser(user);
-        this.repository.recordAudit('User.AccountLocked', user.userId, { reason: 'Brute force protection' });
-        throw new Error('Account locked for 15 minutes due to multiple failed login attempts.');
+    try {
+      const user = this.repository.getUserByEmail(email);
+      if (!user) {
+        // Timing attack countermeasure: dummy hash comparison
+        AuthService.verifyPassword(password, '0'.repeat(128), '0'.repeat(32));
+        this.repository.recordAudit('User.LoginFailure', '__unknown__', { email, reason: 'Unknown credentials' });
+        throw new Error('Invalid email or password.');
       }
+
+      if (user.accountStatus === 'UNVERIFIED') {
+        this.repository.recordAudit('User.LoginFailure', user.userId, { email, reason: 'Account unverified' });
+        throw new Error('Your account has not been verified. Please complete verification using your OTP before logging in.');
+      }
+
+      if (user.accountStatus === 'SUSPENDED') {
+        this.repository.recordAudit('User.LoginFailure', user.userId, { email, reason: 'Account suspended' });
+        throw new Error('Your account has been suspended. Please contact customer support.');
+      }
+
+      if (user.accountStatus === 'DISABLED') {
+        this.repository.recordAudit('User.LoginFailure', user.userId, { email, reason: 'Account disabled' });
+        throw new Error('Your account has been disabled. Please contact customer support.');
+      }
+
+      if (user.lockedUntil && new Date(user.lockedUntil).getTime() > Date.now()) {
+        const remainingMinutes = Math.ceil((new Date(user.lockedUntil).getTime() - Date.now()) / (60 * 1000));
+        this.repository.recordAudit('User.LoginFailure', user.userId, { email, reason: 'Account locked' });
+        throw new Error(`Account locked for 15 minutes due to multiple failed login attempts. Please try again in ${remainingMinutes} minute(s).`);
+      }
+
+      const isValid = AuthService.verifyPassword(password, user.passwordHash, user.salt);
+      if (!isValid) {
+        user.failedLoginAttempts += 1;
+        if (user.failedLoginAttempts >= 5) {
+          user.accountStatus = 'LOCKED';
+          user.lockedUntil = new Date(Date.now() + 15 * 60 * 1000).toISOString(); // 15 mins
+          this.repository.saveUser(user);
+          this.repository.recordAudit('User.AccountLocked', user.userId, { reason: 'Brute force protection' });
+          throw new Error('Account locked for 15 minutes due to multiple failed login attempts.');
+        }
+        this.repository.saveUser(user);
+        this.repository.recordAudit('User.LoginFailure', user.userId, { email, reason: 'Invalid password', attemptsRemaining: 5 - user.failedLoginAttempts });
+        throw new Error('Invalid email or password.');
+      }
+
+      // Success: reset lockout
+      user.failedLoginAttempts = 0;
+      user.lockedUntil = null;
+      if (user.accountStatus === 'LOCKED') {
+        user.accountStatus = 'ACTIVE';
+      }
+      user.lastLoginAt = new Date().toISOString();
       this.repository.saveUser(user);
-      throw new Error('Invalid email or password.');
+
+      const party = this.repository.getParty(user.partyId);
+      const roles: RoleCode[] = party ? party.roles : ['FARMER'];
+
+      const session = this.createSession(user.userId, user.partyId, roles, { rememberMe, ipAddress, userAgent });
+      this.repository.recordAudit('User.LoggedIn', user.userId, { email: user.email, sessionId: session.token, ipAddress, userAgent });
+
+      const redirectUrl = user.onboardingCompleted ? '/dashboard' : '/onboarding';
+      return { user, session, token: session.token, redirectUrl };
+    } finally {
+      this.inFlightLogins.delete(lockKey);
     }
-
-    // Success: reset lockout
-    user.failedLoginAttempts = 0;
-    user.lockedUntil = null;
-    user.lastLoginAt = new Date().toISOString();
-    this.repository.saveUser(user);
-
-    const party = this.repository.getParty(user.partyId);
-    const roles: RoleCode[] = party ? party.roles : ['FARMER'];
-
-    const session = this.createSession(user.userId, user.partyId, roles);
-    this.repository.recordAudit('User.LoggedIn', user.userId, { email: user.email });
-
-    return { user, session, token: session.token };
   }
 
   // ==========================================
@@ -849,29 +900,150 @@ export class AuthService {
   }
 
   // ==========================================
-  // SESSION HELPERS
+  // SESSION HELPERS & LIFECYCLE (MODULE 6)
   // ==========================================
-  private createSession(userId: string, partyId: string, roles: RoleCode[]): SessionToken {
+  private createSession(
+    userId: string,
+    partyId: string,
+    roles: RoleCode[],
+    options?: { rememberMe?: boolean; ipAddress?: string; userAgent?: string }
+  ): SessionToken {
     const token = `sess_${crypto.randomBytes(32).toString('hex')}`;
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(); // 7 days
+    const now = new Date().toISOString();
+    // 7 days if rememberMe, otherwise 24 hours
+    const durationMs = options?.rememberMe ? 7 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
+    const expiresAt = new Date(Date.now() + durationMs).toISOString();
 
     const session: SessionToken = {
       token,
       userId,
       partyId,
       roles,
-      expiresAt
+      createdAt: now,
+      lastActivityAt: now,
+      expiresAt,
+      rememberMe: options?.rememberMe,
+      ipAddress: options?.ipAddress,
+      userAgent: options?.userAgent,
+      isRevoked: false
     };
     return this.repository.saveSession(session);
   }
 
   public validateSession(token: string): SessionToken | undefined {
-    return this.repository.getSession(token);
+    if (!token) return undefined;
+    const session = this.repository.getSession(token);
+    if (!session || session.isRevoked) return undefined;
+
+    const now = Date.now();
+    // 1. Absolute expiration check
+    if (new Date(session.expiresAt).getTime() <= now) {
+      this.repository.deleteSession(token);
+      this.repository.recordAudit('Session.Expired', session.userId, { token });
+      return undefined;
+    }
+
+    // 2. Inactivity / idle timeout check (30 minutes)
+    const lastActivity = session.lastActivityAt
+      ? new Date(session.lastActivityAt).getTime()
+      : new Date(session.createdAt || session.expiresAt).getTime();
+    if (now - lastActivity > 30 * 60 * 1000) {
+      this.repository.deleteSession(token);
+      this.repository.recordAudit('Session.IdleTimeout', session.userId, { token, idleDurationMs: now - lastActivity });
+      return undefined;
+    }
+
+    // 3. Sliding activity update
+    session.lastActivityAt = new Date(now).toISOString();
+    this.repository.updateSession(session);
+    return session;
+  }
+
+  public renewSession(token: string): SessionToken | undefined {
+    const session = this.validateSession(token);
+    if (!session) return undefined;
+
+    const extensionMs = session.rememberMe ? 7 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
+    session.expiresAt = new Date(Date.now() + extensionMs).toISOString();
+    session.lastActivityAt = new Date().toISOString();
+    this.repository.updateSession(session);
+    this.repository.recordAudit('Session.Renewed', session.userId, { token, expiresAt: session.expiresAt });
+    return session;
   }
 
   public logout(token: string): boolean {
-    this.repository.deleteSession(token);
+    if (!token) return true;
+    const session = this.repository.getSession(token);
+    if (session) {
+      this.repository.deleteSession(token);
+      this.repository.recordAudit('User.LoggedOut', session.userId, { token });
+    }
     return true;
+  }
+
+  public revokeAllSessions(userId: string): number {
+    const count = this.repository.getSessionsForUser(userId).length;
+    this.repository.deleteAllSessionsForUser(userId);
+    this.repository.recordAudit('User.RevokedAllSessions', userId, { revokedCount: count });
+    return count;
+  }
+
+  public revokeOtherSessions(userId: string, currentToken: string): number {
+    const count = this.repository.deleteOtherSessionsForUser(userId, currentToken);
+    this.repository.recordAudit('User.RevokedOtherSessions', userId, { currentToken, revokedCount: count });
+    return count;
+  }
+
+  public getAuthContext(token: string): AuthContext | undefined {
+    const session = this.validateSession(token);
+    if (!session) return undefined;
+
+    const user = this.repository.getUser(session.userId);
+    if (!user) return undefined;
+
+    const party = this.repository.getParty(user.partyId) || {
+      partyId: user.partyId,
+      partyType: 'INDIVIDUAL',
+      legalName: `${user.firstName} ${user.lastName}`.trim(),
+      phoneNumber: user.phoneNumber,
+      email: user.email,
+      kycTier: 'TIER_1_BASIC_PHONE',
+      roles: session.roles,
+      settlementAccount: { channel: 'BANK_TRANSFER', accountNumber: '', bankOrNetworkCode: '', accountName: '' },
+      isActive: true,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt
+    };
+
+    const participant = user.participantId ? this.repository.getParticipant(user.participantId) : undefined;
+    const organization = user.organizationId ? this.repository.getOrganization(user.organizationId) : undefined;
+    const members = organization ? this.repository.getOrgMembers(organization.organizationId) : [];
+    const membership = members.find(m => m.personId === (user.personId || user.partyId));
+
+    return {
+      user,
+      party,
+      session,
+      roles: session.roles,
+      organization,
+      membership,
+      participant
+    };
+  }
+
+  public static hasPermission(userRoles: RoleCode[], requiredRoles: RoleCode[]): boolean {
+    if (!requiredRoles || requiredRoles.length === 0) return true;
+    if (userRoles.includes('MADOX_ADMIN')) return true;
+    return userRoles.some(r => requiredRoles.includes(r));
+  }
+
+  public static validateReturnUrl(returnUrl?: string): string {
+    if (!returnUrl || typeof returnUrl !== 'string') return '/dashboard';
+    const trimmed = returnUrl.trim();
+    if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.startsWith('/\\') || trimmed.includes(':')) {
+      return '/dashboard';
+    }
+    return trimmed;
   }
 
   private mapRoleToParticipantType(role: RoleCode): ParticipantType {

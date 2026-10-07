@@ -6,7 +6,7 @@
  * Implements Sections 5, 6, 7, and 8 of the MATIP Specification.
  */
 
-import type { RoleCode, KycTier, ParticipantType, OrgType } from './entities.ts';
+import type { RoleCode, KycTier, ParticipantType, OrgType, Party, Organization, OrganizationMember, Participant } from './entities.ts';
 
 // ==========================================
 // 6.6 ACCOUNT STATUS & AUTHENTICATION
@@ -132,7 +132,38 @@ export interface SessionToken {
   userId: string;
   partyId: string;
   roles: RoleCode[];
+  createdAt: string;
+  lastActivityAt: string;
   expiresAt: string;
+  rememberMe?: boolean;
+  ipAddress?: string;
+  userAgent?: string;
+  isRevoked?: boolean;
+}
+
+export interface LoginInput {
+  email: string;
+  password: string;
+  rememberMe?: boolean;
+  ipAddress?: string;
+  userAgent?: string;
+}
+
+export interface LoginResult {
+  user: UserAccount;
+  session: SessionToken;
+  token: string;
+  redirectUrl: string;
+}
+
+export interface AuthContext {
+  user: UserAccount;
+  party: Party;
+  session: SessionToken;
+  roles: RoleCode[];
+  organization?: Organization;
+  membership?: OrganizationMember;
+  participant?: Participant;
 }
 
 // ==========================================
