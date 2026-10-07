@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "node --experimental-strip-types src/index.ts",
+    "serve": "node --experimental-strip-types src/server.ts",
     "test": "node --experimental-strip-types --test tests/**/*.test.ts"
   },
   "keywords": [
