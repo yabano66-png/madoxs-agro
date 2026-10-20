@@ -122,4 +122,113 @@ describe('MATIP REST API Server Endpoints', () => {
     assert.strictEqual(data.success, true);
     assert.ok(data.profile.compositeFriScore > 0);
   });
+
+  it('Module 22 — Warehouse API endpoints should create facility, receive goods, and report inventory', async () => {
+    // Seed admin user & session token
+    const adminToken = 'tok_api_admin_wh';
+    repo.saveUser({
+      userId: 'usr_api_wh_admin',
+      personId: 'per_wh_admin',
+      partyId: treasuryId,
+      email: 'admin.wh@madox.com',
+      passwordHash: 'hash',
+      isActive: true,
+      roles: ['MADOX_ADMIN'],
+      createdAt: new Date().toISOString()
+    } as any);
+
+    repo.saveSession({
+      token: adminToken,
+      userId: 'usr_api_wh_admin',
+      partyId: treasuryId,
+      roles: ['MADOX_ADMIN'],
+      createdAt: new Date().toISOString(),
+      lastActivityAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 86400000).toISOString()
+    });
+
+    // 1. POST /api/v1/warehouses
+    const createWhRes = await fetch(`${baseUrl}/api/v1/warehouses`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${adminToken}`
+      },
+      body: JSON.stringify({
+        warehouseCode: 'WH-API-01',
+        warehouseName: 'Abuja Central Terminal',
+        totalCapacityMt: 2000,
+        stateProvince: 'FCT',
+        lgaDistrict: 'Municipal'
+      })
+    });
+    assert.strictEqual(createWhRes.status, 201);
+    const whData = await createWhRes.json() as any;
+    assert.strictEqual(whData.success, true);
+    const whId = whData.warehouse.warehouseId;
+
+    // 2. GET /api/v1/warehouses
+    const listWhRes = await fetch(`${baseUrl}/api/v1/warehouses`, {
+      headers: { 'Authorization': `Bearer ${adminToken}` }
+    });
+    assert.strictEqual(listWhRes.status, 200);
+    const listWhData = await listWhRes.json() as any;
+    assert.ok(listWhData.warehouses.length > 0);
+
+    // 3. Seed lot for receiving
+    const lotId = 'lot_api_wh_001';
+    repo.saveCommodityLot({
+      lotId,
+      lotCode: 'LOT-API-001',
+      commodityCode: 'MAIZE',
+      initialWeightKg: 50000,
+      currentAvailableWeightKg: 50000,
+      qualityGrade: 'GRADE_A',
+      lotStatus: 'RECEIVED',
+      createdAt: new Date().toISOString()
+    } as any);
+
+    // 4. POST /api/v1/warehouses/receiving
+    const recvRes = await fetch(`${baseUrl}/api/v1/warehouses/receiving`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${adminToken}`
+      },
+      body: JSON.stringify({
+        warehouseId: whId,
+        lotId,
+        commodityCode: 'MAIZE',
+        sourceType: 'PROCUREMENT',
+        sourceReferenceId: 'PO-API-100',
+        ownerPartyId: treasuryId,
+        expectedQuantityKg: 10000,
+        receivedQuantityKg: 10000,
+        acceptedQuantityKg: 10000,
+        idempotencyKey: 'rcv_api_idemp_01'
+      })
+    });
+    assert.strictEqual(recvRes.status, 201);
+    const recvData = await recvRes.json() as any;
+    assert.strictEqual(recvData.success, true);
+    assert.strictEqual(recvData.receiving.acceptedQuantityKg, 10000);
+
+    // 5. GET /api/v1/warehouses/inventory
+    const invRes = await fetch(`${baseUrl}/api/v1/warehouses/inventory?warehouseId=${whId}`, {
+      headers: { 'Authorization': `Bearer ${adminToken}` }
+    });
+    assert.strictEqual(invRes.status, 200);
+    const invData = await invRes.json() as any;
+    assert.strictEqual(invData.success, true);
+    assert.strictEqual(invData.positions[0].onHandKg, 10000);
+
+    // 6. GET /warehouses HTML view
+    const htmlRes = await fetch(`${baseUrl}/warehouses?warehouseId=${whId}`, {
+      headers: { 'Authorization': `Bearer ${adminToken}` }
+    });
+    assert.strictEqual(htmlRes.status, 200);
+    const html = await htmlRes.text();
+    assert.ok(html.includes('Abuja Central Terminal'));
+    assert.ok(html.includes('Total Physical On-Hand'));
+  });
 });

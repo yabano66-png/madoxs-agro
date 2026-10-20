@@ -54,8 +54,8 @@ import {
 
 describe('MATIP Module 4 — Centralized Design Tokens', () => {
   it('should define complete brand and agricultural green color tokens', () => {
-    assert.strictEqual(DESIGN_TOKENS.colors.brand.primary, '#143d2b');
-    assert.strictEqual(DESIGN_TOKENS.colors.brand.accent, '#38a169');
+    assert.strictEqual(DESIGN_TOKENS.colors.brand.primary, '#123C32');
+    assert.strictEqual(DESIGN_TOKENS.colors.brand.accent, '#15966A');
     assert.ok(DESIGN_TOKENS.colors.brand.gold);
   });
 
@@ -90,7 +90,7 @@ describe('MATIP Module 4 — Theme CSS & Icons', () => {
   it('should compile valid enterprise CSS stylesheet containing variables and component classes', () => {
     const css = getMadoxThemeCss();
     assert.ok(css.includes(':root'));
-    assert.ok(css.includes('--mx-brand-primary: #143d2b;'));
+    assert.ok(css.includes('--mx-brand-primary: #123C32;'));
     assert.ok(css.includes('.mx-btn'));
     assert.ok(css.includes('.mx-kpi-card'));
     assert.ok(css.includes('.mx-table'));
@@ -345,7 +345,7 @@ describe('MATIP Module 4 — Application Shell & Full Views', () => {
     assert.ok(shell.includes('id="mxSidebar"'));
     assert.ok(shell.includes('Ibrahim Danladi'));
     assert.ok(shell.includes('WAREHOUSEMAN'));
-    assert.ok(shell.includes('Search farmers, lots, waybills'));
+    assert.ok(shell.includes('Global Search &amp; Discovery') || shell.includes('Global Search & Discovery'));
     assert.ok(shell.includes('Warehouse bin storage overview'));
   });
 

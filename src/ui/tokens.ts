@@ -19,70 +19,80 @@ export const DESIGN_TOKENS = {
   colors: {
     // Brand & Agricultural Identity
     brand: {
-      primary: '#143d2b',        // Deep Evergreen / Canopy (Madox Core)
-      primaryHover: '#0f2f21',
-      primaryActive: '#0a2117',
-      primaryLight: '#235940',
-      primarySurface: '#f0f7f3',  // Subtle green tint for highlights
-      accent: '#38a169',         // Vibrant Growth Green
-      accentHover: '#2f855a',
-      accentLight: '#9ae6b4',
-      gold: '#c0841d',           // Harvest Gold / Commodity Wheat
-      goldLight: '#fef3c7',
+      primary: '#123C32',        // Deep forest green (Madox Core)
+      primaryHover: '#0C2B24',
+      primaryActive: '#081D18',
+      primaryLight: '#1A4F43',
+      primarySurface: '#E7F5EC',  // Light green tint for highlights
+      forest: '#123C32',         // Deep forest green
+      emerald: '#15966A',        // Emerald green
+      lightGreen: '#E7F5EC',     // Light green
+      accent: '#15966A',         // Emerald green (Growth & action)
+      accentHover: '#0D6848',
+      accentLight: '#E7F5EC',
+      gold: '#D9A441',           // Harvest Gold / Commodity Wheat
+      goldLight: '#FEF7E6',
+      blue: '#438BEB',           // Financial / Intelligence Blue
+      blueLight: '#EFF8FF',
+      orange: '#F28C45',         // Operational / Logistics Orange
+      orangeLight: '#FFF4ED',
+      purple: '#8B6BD6',         // Analytics / Compliance Purple
+      purpleLight: '#F4F0FD',
     },
 
     // Enterprise Neutral & Surface Layering
     neutral: {
-      bgApp: '#f8fafc',          // Modern slate-50 background
-      surface: '#ffffff',        // Crisp white card/container
-      surfaceElevated: '#ffffff',
-      surfaceMuted: '#f1f5f9',    // Slate-100 for table headers/dividers
-      borderSubtle: '#e2e8f0',   // Slate-200 border
-      borderStrong: '#cbd5e1',   // Slate-300 border for inputs
-      textHeading: '#0f172a',    // Slate-900 high-contrast
-      textBody: '#334155',       // Slate-700 primary reading text
-      textMuted: '#64748b',      // Slate-500 secondary notes
-      textDisabled: '#94a3b8',   // Slate-400
+      bgApp: '#F7F6F0',          // Main application warm background
+      surface: '#FFFFFF',        // Crisp white card / container
+      surfaceElevated: '#FFFFFF',
+      surfaceMuted: '#F1F5F2',    // Secondary surface / table headers
+      borderSubtle: '#E4E9E5',   // Subtle border
+      borderStrong: '#CBD5E1',   // Input / active border
+      textHeading: '#172B4D',    // Primary high-contrast text
+      textBody: '#172B4D',       // Primary reading text
+      textSecondary: '#667085',  // Secondary explanatory text
+      textMuted: '#98A2B3',      // Muted metadata text
+      textDisabled: '#98A2B3',   // Disabled text
     },
 
     // Semantic Status Tokens (Accessible WCAG AA/AAA compliant)
     status: {
       success: {
-        text: '#166534',
-        bg: '#dcfce7',
-        border: '#86efac',
-        solid: '#22c55e',
+        text: '#087443',
+        bg: '#E7F5EC',
+        border: '#A3E0C1',
+        solid: '#15966A',
       },
       warning: {
-        text: '#854d0e',
-        bg: '#fef9c3',
-        border: '#fde047',
-        solid: '#eab308',
+        text: '#93530E',
+        bg: '#FEF7E6',
+        border: '#FAD98D',
+        solid: '#D9A441',
       },
       danger: {
-        text: '#991b1b',
-        bg: '#fee2e2',
-        border: '#fca5a5',
-        solid: '#ef4444',
+        text: '#B42318',
+        bg: '#FEE4E2',
+        border: '#FDA29B',
+        solid: '#D92D20',
       },
       info: {
-        text: '#1e40af',
-        bg: '#dbeafe',
-        border: '#93c5fd',
-        solid: '#3b82f6',
+        text: '#175CD3',
+        bg: '#EFF8FF',
+        border: '#B2DDFF',
+        solid: '#438BEB',
       },
       neutral: {
-        text: '#475569',
-        bg: '#f1f5f9',
-        border: '#cbd5e1',
-        solid: '#64748b',
+        text: '#667085',
+        bg: '#F1F5F2',
+        border: '#E4E9E5',
+        solid: '#98A2B3',
       },
     },
 
     // Interaction & Focus
     focus: {
-      ring: 'rgba(56, 161, 105, 0.45)', // 3px semi-transparent ring
-      border: '#38a169',
+      ring: 'rgba(21, 150, 106, 0.25)', // 3px subtle emerald ring
+      border: '#15966A',
     },
   },
 

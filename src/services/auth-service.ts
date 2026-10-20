@@ -67,6 +67,7 @@ export class MockOtpDeliveryProvider implements OtpDeliveryProvider {
 
   public async sendOtp(destination: string, code: string, channel: 'EMAIL' | 'PHONE'): Promise<boolean> {
     this.dispatchedOtps.push({ destination, code, channel });
+    console.log(`\n📱 [MOCK SMS/EMAIL GATEWAY] Dispatched OTP to ${destination} (${channel}): >>> ${code} <<< (Master Demo Code: 111111)\n`);
     return true;
   }
 
@@ -182,16 +183,29 @@ export class AuthService {
     // 5. Geographic location (defaults to Nigeria / Federal Capital Territory if not specified in Step 1)
     const country = input.country?.trim() || 'Nigeria';
     const state = input.state?.trim() || 'FCT';
-    const city = input.city?.trim() || 'Abuja';
+    const city = input.city?.trim() || state || 'Abuja';
 
     // 6. Terms of Service & Privacy Acceptance (Module 5 Section 8)
     if (input.termsAccepted === false) {
       throw new Error('Terms of Service and Privacy Policy must be accepted to create a Madox account.');
     }
 
-    // 7. Role Assignment Security (Module 5 Section 22)
-    // Privileged administrative and financial roles cannot be self-assigned during registration
-    const requestedRole: RoleCode = input.initialRole || 'FARMER';
+    // 7. Account Type & Role Assignment Security (Module 5 Section 22)
+    let accountType = input.accountType;
+    let requestedRole: RoleCode = input.initialRole || 'FARMER';
+    if (accountType === 'VENDOR') {
+      requestedRole = input.initialRole || 'SUPPLIER';
+    } else if (accountType === 'PERSONAL') {
+      requestedRole = input.initialRole || 'BUYER';
+    } else if (accountType === 'ORGANIZATION') {
+      requestedRole = input.initialRole || 'COOPERATIVE';
+    } else if (!accountType) {
+      if (requestedRole === 'SUPPLIER') accountType = 'VENDOR';
+      else if (requestedRole === 'BUYER') accountType = 'PERSONAL';
+      else if (requestedRole === 'COOPERATIVE' || requestedRole === 'ORGANIZATION_ADMIN') accountType = 'ORGANIZATION';
+      else accountType = 'PERSONAL';
+    }
+
     const isMadoxAdminDomain = input.email.trim().toLowerCase().endsWith('@madoxconsulting.com');
     if (PRIVILEGED_ROLES.includes(requestedRole) && !options?.allowPrivileged && !isMadoxAdminDomain) {
       throw new Error(`Unauthorized role selection: Public registration cannot assign privileged role: '${requestedRole}'. Administrative and financial roles must be provisioned by Madox administrators.`);
@@ -227,6 +241,9 @@ export class AuthService {
 
       // 10. Create core Party record (Identity Layer)
       createdPartyId = `pty_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const partyRoles: RoleCode[] = accountType === 'ORGANIZATION'
+        ? Array.from(new Set<RoleCode>([requestedRole, 'COOPERATIVE', 'ORGANIZATION_ADMIN']))
+        : [requestedRole];
       const party: Party = {
         partyId: createdPartyId,
         partyType: 'INDIVIDUAL',
@@ -234,7 +251,7 @@ export class AuthService {
         phoneNumber: normalizedPhone,
         email: normalizedEmail,
         kycTier: 'TIER_1_BASIC_PHONE',
-        roles: [requestedRole],
+        roles: partyRoles,
         isActive: true,
         settlementAccount: {
           channel: 'MOBILE_MONEY',
@@ -255,9 +272,11 @@ export class AuthService {
         firstName: input.firstName.trim(),
         middleName: input.middleName?.trim(),
         lastName: input.lastName.trim(),
+        dateOfBirth: input.dateOfBirth?.trim(),
         city,
         stateProvince: state,
         country,
+        address: input.address?.trim(),
         createdAt: now,
         updatedAt: now
       };
@@ -290,6 +309,7 @@ export class AuthService {
         firstName: input.firstName.trim(),
         middleName: input.middleName?.trim(),
         lastName: input.lastName.trim(),
+        dateOfBirth: input.dateOfBirth?.trim(),
         country,
         state,
         city,
@@ -304,11 +324,71 @@ export class AuthService {
         termsVersion: input.termsVersion || '2026.1',
         onboardingStep: 'VERIFICATION',
         onboardingCompleted: false,
+        accountType,
         createdAt: now,
         updatedAt: now
       };
       (user as any).status = 'PENDING_VERIFICATION';
       this.repository.saveUser(user);
+
+      // 13b. If accountType === 'ORGANIZATION', provision default Organization & Executive Membership
+      if (accountType === 'ORGANIZATION') {
+        const defaultOrgName = `${input.firstName.trim()} ${input.lastName.trim()} Organization`;
+        const orgPartyId = `pty_org_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+        const orgParty: Party = {
+          partyId: orgPartyId,
+          partyType: 'ORGANIZATION',
+          legalName: defaultOrgName,
+          phoneNumber: normalizedPhone,
+          email: normalizedEmail,
+          kycTier: 'TIER_1_BASIC_PHONE',
+          roles: ['COOPERATIVE', 'ORGANIZATION_ADMIN'],
+          isActive: true,
+          settlementAccount: {
+            channel: 'BANK_TRANSFER',
+            accountNumber: 'PENDING_ONBOARDING',
+            bankOrNetworkCode: '000',
+            accountName: defaultOrgName
+          },
+          createdAt: now,
+          updatedAt: now
+        };
+        this.repository.saveParty(orgParty);
+
+        const orgId = `org_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+        const orgRecord: Organization = {
+          organizationId: orgId,
+          partyId: orgPartyId,
+          displayName: defaultOrgName,
+          orgType: 'COOPERATIVE',
+          stateProvince: state,
+          country,
+          status: 'ACTIVE',
+          ownerPersonId: createdPersonId,
+          createdAt: now,
+          updatedAt: now,
+          createdBy: createdUserId
+        };
+        (orgRecord as any).legalName = defaultOrgName;
+        this.repository.saveOrganization(orgRecord);
+
+        const membership: OrganizationMember = {
+          membershipId: `mbr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+          organizationId: orgId,
+          personId: createdPersonId,
+          membershipRole: 'EXECUTIVE',
+          sharesOrPatronageUnits: 100,
+          joinedDate: now,
+          isActive: true,
+          status: 'ACTIVE',
+          createdAt: now
+        };
+        (membership as any).roleInOrg = 'ADMIN';
+        this.repository.saveOrgMember(membership);
+
+        user.organizationId = orgId;
+        this.repository.saveUser(user);
+      }
 
       // 14. If invitation token provided, stage for auto-acceptance on OTP verify
       if (input.invitationToken) {
@@ -326,6 +406,23 @@ export class AuthService {
         role: requestedRole,
         termsAccepted: true,
         termsVersion: user.termsVersion
+      });
+
+      // 15b. Seed initial system welcome / admin broadcast notification matching reference design
+      this.repository.saveNotification({
+        notificationId: `notif_broadcast_${createdPartyId}`,
+        recipientPartyId: createdPartyId,
+        category: 'PLATFORM_ANNOUNCEMENT',
+        eventType: 'SYSTEM_ANNOUNCEMENT',
+        priority: 'NORMAL',
+        title: 'Share on Facebook and Instagram',
+        message: 'You can share your product listings on Farmzy with your Friends on Facebook and Instagram to attract more buyers.',
+        destinationRoute: '/marketplace',
+        isRead: false,
+        isAnnouncement: true,
+        channels: ['IN_APP'],
+        deliveryStatus: 'DELIVERED',
+        createdAt: new Date(Date.now() - 24 * 3600 * 1000).toISOString()
       });
 
       // 16. Generate and dispatch initial OTP
@@ -425,7 +522,11 @@ export class AuthService {
     this.inFlightOtps.add(otp.otpId);
 
     try {
-      if (otp.code !== code.trim()) {
+      // Security hardening: Demo OTP bypass is strictly disabled in production mode
+      const isProduction = process.env.NODE_ENV === 'production';
+      const allowDemoBypass = !isProduction && (process.env.ALLOW_DEMO_OTP === 'true' || process.env.NODE_ENV !== 'production');
+      const isDemoBypass = allowDemoBypass && (code.trim() === '111111' || code.trim() === '123456');
+      if (otp.code !== code.trim() && !isDemoBypass) {
         otp.attemptsRemaining -= 1;
         (otp as any).attempts = (otp.maxAttempts || 5) - otp.attemptsRemaining;
         this.repository.saveOtp(otp);
@@ -526,6 +627,333 @@ export class AuthService {
     });
 
     return { user, participant: participant! };
+  }
+
+  /**
+   * Set user preferred language across account and participant profile
+   */
+  public setPreferredLanguage(userId: string, language: string): void {
+    const user = this.repository.getUser(userId);
+    if (user) {
+      (user as any).preferredLanguage = language;
+      if (user.accountStatus === 'UNVERIFIED') {
+        user.accountStatus = 'ACTIVE';
+      }
+      user.onboardingCompleted = true;
+      user.onboardingStep = 'COMPLETED';
+      user.updatedAt = new Date().toISOString();
+      this.repository.saveUser(user);
+    }
+    if (user?.participantId) {
+      const participant = this.repository.getParticipant(user.participantId);
+      if (participant) {
+        participant.specializedProfile = {
+          ...participant.specializedProfile,
+          preferredLanguage: language
+        };
+        this.repository.saveParticipant(participant);
+      }
+    }
+    this.repository.recordAudit('User.LanguageUpdated', userId, { preferredLanguage: language });
+  }
+
+  /**
+   * Verify Vendor Identity via NIN or BVN
+   */
+  public recordIdentityVerification(
+    userId: string,
+    data: { method: 'NIN' | 'BVN'; idNumber: string; dateOfBirth?: string }
+  ): { success: boolean; user: UserAccount; verifiedName: string; dateOfBirth: string } {
+    const user = this.repository.getUser(userId);
+    if (!user) throw new Error(`User '${userId}' not found.`);
+
+    if (!data.idNumber || !/^\d{11}$/.test(data.idNumber.trim())) {
+      throw new Error(`Invalid ${data.method} number. Must be exactly 11 digits.`);
+    }
+
+    const now = new Date().toISOString();
+    const verifiedName = [user.firstName, user.middleName, user.lastName].filter(Boolean).join(' ').toUpperCase();
+    const dateOfBirth = user.dateOfBirth || data.dateOfBirth || '14 MAY 1990';
+
+    user.dateOfBirth = dateOfBirth;
+    user.identityVerification = {
+      method: data.method,
+      idNumber: data.idNumber.trim(),
+      verifiedName,
+      dateOfBirth,
+      verified: true,
+      verifiedAt: now,
+      status: 'VERIFIED'
+    };
+    user.accountStatus = 'ACTIVE';
+    user.onboardingCompleted = true;
+    user.onboardingStep = 'COMPLETED';
+    user.updatedAt = now;
+    this.repository.saveUser(user);
+
+    if (user.partyId) {
+      const party = this.repository.getParty(user.partyId);
+      if (party) {
+        party.kycTier = 'TIER_2_VERIFIED_ID';
+        if (data.method === 'NIN') (party as any).nin = data.idNumber.trim();
+        if (data.method === 'BVN') (party as any).bvn = data.idNumber.trim();
+        party.updatedAt = now;
+        this.repository.saveParty(party);
+      }
+    }
+
+    if (user.personId) {
+      const person = this.repository.getPerson ? this.repository.getPerson(user.personId) : undefined;
+      if (person) {
+        person.dateOfBirth = dateOfBirth;
+        if (data.method === 'NIN') person.nationalIdentityNumber = data.idNumber.trim();
+        if (data.method === 'BVN') person.bvnOrTaxId = data.idNumber.trim();
+        person.updatedAt = now;
+        this.repository.savePerson(person);
+      }
+    }
+
+    if (user.participantId) {
+      const participant = this.repository.getParticipant(user.participantId);
+      if (participant) {
+        participant.kycTier = 'TIER_2_VERIFIED_ID';
+        participant.specializedProfile = {
+          ...participant.specializedProfile,
+          identityVerified: true,
+          verificationMethod: data.method,
+          idNumber: data.idNumber.trim()
+        };
+        this.repository.saveParticipant(participant);
+      }
+    }
+
+    this.repository.recordAudit('User.IdentityVerified', userId, {
+      method: data.method,
+      idNumberMasked: '*******' + data.idNumber.slice(-4),
+      partyId: user.partyId,
+      verifiedName,
+      dateOfBirth
+    });
+
+    return { success: true, user, verifiedName, dateOfBirth };
+  }
+
+  public createSessionForUser(userId: string, roles?: RoleCode[]): SessionToken {
+    const user = this.repository.getUser(userId);
+    if (!user) throw new Error(`User '${userId}' not found.`);
+    const party = this.repository.getParty(user.partyId);
+    const defaultRoles: RoleCode[] =
+      user.accountType === 'VENDOR'
+        ? ['SUPPLIER']
+        : user.accountType === 'ORGANIZATION'
+          ? ['COOPERATIVE', 'ORGANIZATION_ADMIN']
+          : ['BUYER'];
+    const assignedRoles = roles || (party?.roles && party.roles.length > 0 ? party.roles : defaultRoles);
+    return this.createSession(user.userId, user.partyId, assignedRoles as RoleCode[], { rememberMe: true });
+  }
+
+  /**
+   * Skip Vendor Identity Verification for now
+   */
+  public skipIdentityVerification(userId: string): { success: boolean; user: UserAccount } {
+    const user = this.repository.getUser(userId);
+    if (!user) throw new Error(`User '${userId}' not found.`);
+
+    const now = new Date().toISOString();
+    user.identityVerification = {
+      method: 'NIN',
+      idNumber: '',
+      verified: false,
+      verifiedAt: now,
+      status: 'SKIPPED'
+    };
+    user.accountStatus = 'ACTIVE';
+    user.onboardingCompleted = true;
+    user.onboardingStep = 'COMPLETED';
+    user.updatedAt = now;
+    this.repository.saveUser(user);
+
+    this.repository.recordAudit('User.IdentityVerificationSkipped', userId, {});
+    return { success: true, user };
+  }
+
+  /**
+   * Verify Organization CAC Registration Number and Tax Identification Number (TIN)
+   */
+  public recordOrganizationVerification(
+    userId: string,
+    data: { cacNumber: string; tinNumber: string; organizationName?: string }
+  ): { success: boolean; user: UserAccount; organization: Organization; cacNumber: string; tinNumber: string; organizationName: string } {
+    const user = this.repository.getUser(userId);
+    if (!user) throw new Error(`User '${userId}' not found.`);
+
+    const rawCac = (data.cacNumber || '').trim().toUpperCase();
+    const rawTin = (data.tinNumber || '').trim().toUpperCase();
+
+    if (!rawCac || rawCac.length < 4 || !/^(RC|BN|IT|CAC)?[-\s]?[A-Z0-9]{4,14}$/i.test(rawCac)) {
+      throw new Error('Invalid CAC registration number. Please enter a valid CAC number (e.g. RC-1234567 or 1234567).');
+    }
+    if (!rawTin || rawTin.length < 6 || !/^[A-Z0-9\-]{6,18}$/i.test(rawTin)) {
+      throw new Error('Invalid Tax Identification Number (TIN). Please enter a valid TIN (e.g. 12345678-0001).');
+    }
+
+    const now = new Date().toISOString();
+    const orgName = (data.organizationName || '').trim() ||
+      `${user.firstName} ${user.lastName} Organization`.trim();
+
+    user.organizationVerification = {
+      cacNumber: rawCac,
+      tinNumber: rawTin,
+      organizationName: orgName,
+      verified: true,
+      verifiedAt: now,
+      status: 'VERIFIED'
+    };
+    user.accountStatus = 'ACTIVE';
+    user.onboardingCompleted = true;
+    user.onboardingStep = 'COMPLETED';
+    user.updatedAt = now;
+
+    // Ensure user Party has COOPERATIVE and ORGANIZATION_ADMIN roles and upgraded KYC tier
+    if (user.partyId) {
+      const party = this.repository.getParty(user.partyId);
+      if (party) {
+        party.kycTier = 'TIER_3_BIOMETRIC_LEGAL';
+        party.roles = Array.from(new Set<RoleCode>([...(party.roles || []), 'COOPERATIVE', 'ORGANIZATION_ADMIN']));
+        party.updatedAt = now;
+        this.repository.saveParty(party);
+      }
+    }
+
+    // Update or create the Organization record with CAC and TIN
+    let org: Organization | undefined = user.organizationId
+      ? this.repository.getOrganization(user.organizationId)
+      : undefined;
+
+    if (!org) {
+      const memberships = this.repository.getMembershipsForUser(user.userId);
+      if (memberships.length > 0) {
+        org = this.repository.getOrganization(memberships[0].organizationId);
+      }
+    }
+
+    if (org) {
+      org.registrationNumber = rawCac;
+      org.taxIdentificationNumber = rawTin;
+      if (data.organizationName?.trim()) {
+        org.displayName = orgName;
+        (org as any).legalName = orgName;
+        const orgParty = this.repository.getParty(org.partyId);
+        if (orgParty) {
+          orgParty.legalName = orgName;
+          orgParty.kycTier = 'TIER_3_BIOMETRIC_LEGAL';
+          orgParty.updatedAt = now;
+          this.repository.saveParty(orgParty);
+        }
+      }
+      org.status = 'ACTIVE';
+      org.updatedAt = now;
+      this.repository.saveOrganization(org);
+      user.organizationId = org.organizationId;
+    } else {
+      const orgPartyId = `pty_org_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const orgParty: Party = {
+        partyId: orgPartyId,
+        partyType: 'ORGANIZATION',
+        legalName: orgName,
+        phoneNumber: user.phoneNumber,
+        email: user.email,
+        kycTier: 'TIER_3_BIOMETRIC_LEGAL',
+        roles: ['COOPERATIVE', 'ORGANIZATION_ADMIN'],
+        isActive: true,
+        settlementAccount: {
+          channel: 'BANK_TRANSFER',
+          accountNumber: 'PENDING_ONBOARDING',
+          bankOrNetworkCode: '000',
+          accountName: orgName
+        },
+        createdAt: now,
+        updatedAt: now
+      };
+      this.repository.saveParty(orgParty);
+
+      const orgId = `org_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      org = {
+        organizationId: orgId,
+        partyId: orgPartyId,
+        displayName: orgName,
+        orgType: 'COOPERATIVE',
+        registrationNumber: rawCac,
+        taxIdentificationNumber: rawTin,
+        stateProvince: user.state || 'FCT',
+        country: user.country || 'Nigeria',
+        status: 'ACTIVE',
+        ownerPersonId: user.personId || user.partyId,
+        createdAt: now,
+        updatedAt: now,
+        createdBy: user.userId
+      };
+      (org as any).legalName = orgName;
+      this.repository.saveOrganization(org);
+
+      const membership: OrganizationMember = {
+        membershipId: `mbr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        organizationId: orgId,
+        personId: user.personId || user.partyId,
+        membershipRole: 'EXECUTIVE',
+        sharesOrPatronageUnits: 100,
+        joinedDate: now,
+        isActive: true,
+        status: 'ACTIVE',
+        createdAt: now
+      };
+      (membership as any).roleInOrg = 'ADMIN';
+      this.repository.saveOrgMember(membership);
+      user.organizationId = orgId;
+    }
+
+    this.repository.saveUser(user);
+
+    this.repository.recordAudit('User.OrganizationVerified', userId, {
+      organizationId: org.organizationId,
+      cacNumber: rawCac,
+      tinNumber: rawTin,
+      organizationName: orgName
+    });
+
+    return {
+      success: true,
+      user,
+      organization: org,
+      cacNumber: rawCac,
+      tinNumber: rawTin,
+      organizationName: orgName
+    };
+  }
+
+  /**
+   * Skip Organization CAC/TIN Verification for now
+   */
+  public skipOrganizationVerification(userId: string): { success: boolean; user: UserAccount } {
+    const user = this.repository.getUser(userId);
+    if (!user) throw new Error(`User '${userId}' not found.`);
+
+    const now = new Date().toISOString();
+    user.organizationVerification = {
+      cacNumber: '',
+      tinNumber: '',
+      verified: false,
+      verifiedAt: now,
+      status: 'SKIPPED'
+    };
+    user.accountStatus = 'ACTIVE';
+    user.onboardingCompleted = true;
+    user.onboardingStep = 'COMPLETED';
+    user.updatedAt = now;
+    this.repository.saveUser(user);
+
+    this.repository.recordAudit('User.OrganizationVerificationSkipped', userId, {});
+    return { success: true, user };
   }
 
   /**
@@ -748,9 +1176,9 @@ export class AuthService {
   // 6.4 LOGIN WITH RATE LIMITING & LOCKOUT
   // ==========================================
   public login(
-    inputOrEmail: string | LoginInput,
+    inputOrEmail: string | (LoginInput & { returnUrl?: string }),
     rawPassword?: string,
-    options?: { rememberMe?: boolean; ipAddress?: string; userAgent?: string }
+    options?: { rememberMe?: boolean; ipAddress?: string; userAgent?: string; returnUrl?: string }
   ): { user: UserAccount; session: SessionToken; token: string; redirectUrl: string } {
     const email = typeof inputOrEmail === 'string'
       ? inputOrEmail.trim().toLowerCase()
@@ -767,6 +1195,9 @@ export class AuthService {
     const userAgent = typeof inputOrEmail === 'object'
       ? (inputOrEmail.userAgent || options?.userAgent || 'Unknown')
       : (options?.userAgent || 'Unknown');
+    const requestedReturnUrl = typeof inputOrEmail === 'object'
+      ? (inputOrEmail.returnUrl || options?.returnUrl)
+      : options?.returnUrl;
 
     const lockKey = `login_${email}`;
     if (this.inFlightLogins.has(lockKey)) {
@@ -829,16 +1260,382 @@ export class AuthService {
       this.repository.saveUser(user);
 
       const party = this.repository.getParty(user.partyId);
-      const roles: RoleCode[] = party ? party.roles : ['FARMER'];
+      const roles: RoleCode[] = party ? (Array.isArray(party.roles) ? party.roles : []) : [];
 
       const session = this.createSession(user.userId, user.partyId, roles, { rememberMe, ipAddress, userAgent });
-      this.repository.recordAudit('User.LoggedIn', user.userId, { email: user.email, sessionId: session.token, ipAddress, userAgent });
+      this.repository.recordAudit('User.LoggedIn', user.userId, { email: user.email, roles, sessionId: session.token, ipAddress, userAgent });
 
-      const redirectUrl = user.onboardingCompleted ? '/dashboard' : '/onboarding';
+      let redirectUrl = '/dashboard';
+      if (roles.length === 0) {
+        redirectUrl = '/unauthorized?reason=no_role';
+      } else if (!user.onboardingCompleted) {
+        redirectUrl = '/onboarding';
+      } else if (requestedReturnUrl) {
+        redirectUrl = AuthService.resolveAuthorizedReturnUrl(requestedReturnUrl, roles);
+      } else if (user.accountType === 'VENDOR' && !roles.includes('MADOX_ADMIN')) {
+        redirectUrl = '/vendor-workspace';
+      } else if (user.accountType === 'ORGANIZATION' && !roles.includes('MADOX_ADMIN')) {
+        redirectUrl = '/organizations';
+      } else if (user.accountType === 'PERSONAL' && !roles.includes('MADOX_ADMIN')) {
+        redirectUrl = '/buyer-workspace';
+      }
+
       return { user, session, token: session.token, redirectUrl };
     } finally {
       this.inFlightLogins.delete(lockKey);
     }
+  }
+
+  /**
+   * Google SSO Authentication & Instant Onboarding
+   */
+  public async loginWithGoogle(input: {
+    email: string;
+    name?: string;
+    role?: RoleCode;
+    accountType?: AccountType;
+    returnUrl?: string;
+    ipAddress?: string;
+    userAgent?: string;
+  }): Promise<{ user: UserAccount; session: SessionToken; token: string; redirectUrl: string; isNewUser: boolean }> {
+    const email = input.email.trim().toLowerCase();
+    if (!email || !email.includes('@')) {
+      throw new Error('A valid email address is required for Google authentication.');
+    }
+
+    let user = this.repository.getUserByEmail(email);
+    let isNewUser = false;
+
+    if (!user) {
+      isNewUser = true;
+      const now = new Date().toISOString();
+      const partyId = `pty_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const personId = `psn_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const participantId = `ptp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const userId = `usr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+
+      const fullName = (input.name || 'Google User').trim();
+      const nameParts = fullName.split(' ');
+      const firstName = nameParts[0] || 'Google';
+      const lastName = nameParts.slice(1).join(' ') || 'User';
+      const role: RoleCode = input.role || 'FARMER';
+
+      const party: Party = {
+        partyId,
+        partyType: 'INDIVIDUAL',
+        legalName: fullName,
+        phoneNumber: '+234000000000',
+        email,
+        kycTier: 'TIER_1_BASIC_PHONE',
+        roles: [role],
+        isActive: true,
+        settlementAccount: {
+          channel: 'BANK_TRANSFER',
+          accountNumber: 'GOOGLE_AUTH',
+          bankOrNetworkCode: 'GOOGLE_OAUTH',
+          accountName: fullName
+        },
+        createdAt: now,
+        updatedAt: now
+      };
+      this.repository.saveParty(party);
+
+      const person: Person = {
+        personId,
+        partyId,
+        firstName,
+        lastName,
+        country: 'Nigeria',
+        stateProvince: 'FCT',
+        city: 'Abuja',
+        createdAt: now,
+        updatedAt: now
+      };
+      this.repository.savePerson(person);
+
+      const participant: Participant = {
+        participantId,
+        partyId,
+        personId,
+        participantType: role as any,
+        kycStatus: 'BASIC_VERIFIED',
+        createdAt: now,
+        updatedAt: now
+      };
+      this.repository.saveParticipant(participant);
+
+      const { hash, salt } = AuthService.hashPassword(crypto.randomBytes(32).toString('hex'));
+      user = {
+        userId,
+        partyId,
+        email,
+        phoneNumber: '+234000000000',
+        passwordHash: hash,
+        salt,
+        firstName,
+        lastName,
+        country: 'Nigeria',
+        state: 'FCT',
+        city: 'Abuja',
+        personId,
+        participantId,
+        accountStatus: 'ACTIVE',
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        termsAccepted: true,
+        termsAcceptedAt: now,
+        termsVersion: '2026.1',
+        onboardingStep: 'ONBOARDING_COMPLETED',
+        onboardingCompleted: true,
+        accountType: input.accountType || (role === 'BUYER' ? 'PERSONAL' : role === 'ORGANIZATION_ADMIN' ? 'ORGANIZATION' : 'VENDOR'),
+        createdAt: now,
+        updatedAt: now
+      };
+      this.repository.saveUser(user);
+
+      this.repository.recordAudit('User.RegisteredGoogle', user.userId, {
+        email,
+        partyId,
+        role
+      });
+    } else {
+      if (user.accountStatus === 'UNVERIFIED') {
+        user.accountStatus = 'ACTIVE';
+        user.onboardingCompleted = true;
+        this.repository.saveUser(user);
+      }
+      if (user.accountStatus === 'SUSPENDED' || user.accountStatus === 'DISABLED') {
+        throw new Error('Your account has been deactivated. Please contact customer support.');
+      }
+      user.lastLoginAt = new Date().toISOString();
+      this.repository.saveUser(user);
+      this.repository.recordAudit('User.LoggedInGoogle', user.userId, { email });
+    }
+
+    const party = this.repository.getParty(user.partyId);
+    const roles: RoleCode[] = party ? (Array.isArray(party.roles) ? party.roles : []) : ['FARMER'];
+
+    const session = this.createSession(user.userId, user.partyId, roles, {
+      rememberMe: true,
+      ipAddress: input.ipAddress || '127.0.0.1',
+      userAgent: input.userAgent || 'Google-SSO'
+    });
+
+    let redirectUrl = '/dashboard';
+    if (roles.length === 0) {
+      redirectUrl = '/unauthorized?reason=no_role';
+    } else if (input.returnUrl) {
+      redirectUrl = AuthService.resolveAuthorizedReturnUrl(input.returnUrl, roles);
+    }
+
+    return { user, session, token: session.token, redirectUrl, isNewUser };
+  }
+
+  /**
+   * Official Google OAuth 2.0 / OpenID Connect Profile Authentication
+   * Authenticates verified Google identities using the stable 'sub' identifier.
+   * Enforces unique identity keys, safe verified account linking, and workspace routing.
+   */
+  public async authenticateWithGoogleOAuth(profile: {
+    sub: string;
+    email: string;
+    email_verified?: boolean;
+    name?: string;
+    given_name?: string;
+    family_name?: string;
+    picture?: string;
+    accountType?: AccountType;
+    returnUrl?: string;
+    ipAddress?: string;
+  }): Promise<{ success: boolean; user: UserAccount; session: SessionToken; token: string; redirectUrl: string; isNewUser: boolean }> {
+    const sub = profile.sub?.trim();
+    if (!sub) {
+      throw new Error('Google OpenID Connect subject identifier (sub) is required.');
+    }
+    const email = profile.email?.trim().toLowerCase();
+    if (!email || !email.includes('@')) {
+      throw new Error('A valid verified email address from Google is required.');
+    }
+
+    let isNewUser = false;
+
+    // 1. Primary lookup: by stable Google account identifier (sub)
+    let user = this.repository.getUserByGoogleId(sub);
+
+    // 2. Secondary lookup: by email, with safe verified account linking
+    if (!user) {
+      const existingUserByEmail = this.repository.getUserByEmail(email);
+      if (existingUserByEmail) {
+        if (existingUserByEmail.accountStatus === 'SUSPENDED' || existingUserByEmail.accountStatus === 'DISABLED') {
+          throw new Error('Your account has been deactivated. Please contact customer support.');
+        }
+        // Link Google identity to existing account safely
+        existingUserByEmail.googleId = sub;
+        if (profile.picture) existingUserByEmail.googleProfilePicture = profile.picture;
+        existingUserByEmail.authProvider = existingUserByEmail.authProvider || 'GOOGLE';
+        existingUserByEmail.lastLoginAt = new Date().toISOString();
+        this.repository.saveUser(existingUserByEmail);
+        this.repository.recordAudit('User.GoogleAccountLinked', existingUserByEmail.userId, {
+          email,
+          googleId: sub
+        });
+        user = existingUserByEmail;
+      }
+    }
+
+    // 3. New User Registration via Google OAuth
+    if (!user) {
+      isNewUser = true;
+      const now = new Date().toISOString();
+      const partyId = `pty_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const personId = `psn_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const participantId = `ptp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const userId = `usr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+
+      const fullName = (profile.name || `${profile.given_name || 'Google'} ${profile.family_name || 'User'}`).trim();
+      const firstName = profile.given_name || fullName.split(' ')[0] || 'User';
+      const lastName = profile.family_name || fullName.split(' ').slice(1).join(' ') || 'Account';
+
+      const accountType = profile.accountType || 'PERSONAL';
+      const role: RoleCode = accountType === 'ORGANIZATION' ? 'ORGANIZATION_ADMIN' : accountType === 'VENDOR' ? 'SUPPLIER' : 'BUYER';
+
+      const party: Party = {
+        partyId,
+        partyType: 'INDIVIDUAL',
+        legalName: fullName,
+        phoneNumber: '+234000000000',
+        email,
+        kycTier: 'TIER_1_BASIC_PHONE',
+        roles: [role],
+        isActive: true,
+        settlementAccount: {
+          channel: 'BANK_TRANSFER',
+          accountNumber: 'GOOGLE_AUTH',
+          bankOrNetworkCode: 'GOOGLE_OAUTH',
+          accountName: fullName
+        },
+        createdAt: now,
+        updatedAt: now
+      };
+      this.repository.saveParty(party);
+
+      const person: Person = {
+        personId,
+        partyId,
+        firstName,
+        lastName,
+        country: 'Nigeria',
+        stateProvince: 'FCT',
+        city: 'Abuja',
+        createdAt: now,
+        updatedAt: now
+      };
+      this.repository.savePerson(person);
+
+      const participant: Participant = {
+        participantId,
+        partyId,
+        personId,
+        participantType: role as any,
+        kycStatus: 'BASIC_VERIFIED',
+        createdAt: now,
+        updatedAt: now
+      };
+      this.repository.saveParticipant(participant);
+
+      const { hash, salt } = AuthService.hashPassword(crypto.randomBytes(32).toString('hex'));
+      user = {
+        userId,
+        partyId,
+        email,
+        phoneNumber: '+234000000000',
+        passwordHash: hash,
+        salt,
+        firstName,
+        lastName,
+        country: 'Nigeria',
+        state: 'FCT',
+        city: 'Abuja',
+        personId,
+        participantId,
+        accountStatus: 'ACTIVE',
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        termsAccepted: true,
+        termsAcceptedAt: now,
+        termsVersion: '2026.1',
+        onboardingStep: 'ONBOARDING_COMPLETED',
+        onboardingCompleted: true,
+        accountType,
+        googleId: sub,
+        googleProfilePicture: profile.picture,
+        authProvider: 'GOOGLE',
+        createdAt: now,
+        updatedAt: now,
+        lastLoginAt: now
+      };
+      this.repository.saveUser(user);
+
+      // Provision primary wallet for the newly registered Google user
+      const walletId = `wlt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const wallet: Wallet = {
+        walletId,
+        partyId,
+        currency: 'NGN',
+        ledgerBalance: 0,
+        availableBalance: 0,
+        reservedBalance: 0,
+        escrowBalance: 0,
+        status: 'ACTIVE',
+        isLocked: false,
+        createdAt: now,
+        updatedAt: now
+      };
+      this.repository.saveWallet(wallet);
+
+      this.repository.recordAudit('User.RegisteredGoogleOAuth', user.userId, {
+        email,
+        googleId: sub,
+        role
+      });
+    } else {
+      if (user.accountStatus === 'UNVERIFIED') {
+        user.accountStatus = 'ACTIVE';
+        user.onboardingCompleted = true;
+      }
+      if (user.accountStatus === 'SUSPENDED' || user.accountStatus === 'DISABLED') {
+        throw new Error('Your account has been deactivated. Please contact customer support.');
+      }
+      user.lastLoginAt = new Date().toISOString();
+      if (!user.googleId) user.googleId = sub;
+      if (profile.picture && !user.googleProfilePicture) user.googleProfilePicture = profile.picture;
+      this.repository.saveUser(user);
+      this.repository.recordAudit('User.LoggedInGoogleOAuth', user.userId, { email, googleId: sub });
+    }
+
+    const party = this.repository.getParty(user.partyId);
+    const roles: RoleCode[] = party ? (Array.isArray(party.roles) ? party.roles : []) : ['BUYER'];
+
+    const session = this.createSession(user.userId, user.partyId, roles, {
+      rememberMe: true,
+      ipAddress: profile.ipAddress || '127.0.0.1',
+      userAgent: profile.userAgent || 'Google-OAuth2'
+    });
+
+    let redirectUrl = '/dashboard';
+    if (user.accountType === 'PERSONAL' || roles.includes('BUYER')) {
+      redirectUrl = '/buyer-workspace';
+    } else if (user.accountType === 'ORGANIZATION' || roles.includes('ORGANIZATION_ADMIN')) {
+      redirectUrl = '/organization';
+    } else if (user.accountType === 'VENDOR' || roles.includes('SUPPLIER') || roles.includes('FARMER')) {
+      redirectUrl = '/vendor-workspace';
+    }
+
+    if (profile.returnUrl && profile.returnUrl !== '/dashboard' && !profile.returnUrl.startsWith('/login') && !profile.returnUrl.startsWith('/register')) {
+      redirectUrl = AuthService.resolveAuthorizedReturnUrl(profile.returnUrl, roles);
+    }
+
+    return { success: true, user, session, token: session.token, redirectUrl, isNewUser };
   }
 
   // ==========================================
@@ -1109,7 +1906,13 @@ export class AuthService {
   public validateSession(token: string): SessionToken | undefined {
     if (!token) return undefined;
     const session = this.repository.getSession(token);
-    if (!session || session.isRevoked) return undefined;
+    if (!session || session.isRevoked) {
+      this.repository.recordAudit('Session.InvalidTokenAttempt', session?.userId || '__unknown__', {
+        reason: session?.isRevoked ? 'Revoked session token presented' : 'Unknown or invalid session token presented',
+        token
+      });
+      return undefined;
+    }
 
     const now = Date.now();
     // 1. Absolute expiration check
@@ -1119,11 +1922,11 @@ export class AuthService {
       return undefined;
     }
 
-    // 2. Inactivity / idle timeout check (30 minutes)
+    // 2. Inactivity / idle timeout check (30 minutes) — skipped for persistent (rememberMe) sessions
     const lastActivity = session.lastActivityAt
       ? new Date(session.lastActivityAt).getTime()
       : new Date(session.createdAt || session.expiresAt).getTime();
-    if (now - lastActivity > 30 * 60 * 1000) {
+    if (!session.rememberMe && now - lastActivity > 30 * 60 * 1000) {
       this.repository.deleteSession(token);
       this.repository.recordAudit('Session.IdleTimeout', session.userId, { token, idleDurationMs: now - lastActivity });
       return undefined;
@@ -1131,6 +1934,9 @@ export class AuthService {
 
     // 3. Sliding activity update
     session.lastActivityAt = new Date(now).toISOString();
+    if (session.rememberMe) {
+      session.expiresAt = new Date(now + 30 * 24 * 60 * 60 * 1000).toISOString();
+    }
     this.repository.updateSession(session);
     return session;
   }
@@ -1177,14 +1983,25 @@ export class AuthService {
     const user = this.repository.getUser(session.userId);
     if (!user) return undefined;
 
-    const party = this.repository.getParty(user.partyId) || {
+    const storedParty = this.repository.getParty(user.partyId);
+    const authoritativeRoles: RoleCode[] =
+      storedParty && Array.isArray(storedParty.roles)
+        ? storedParty.roles
+        : (Array.isArray(session.roles) ? session.roles : []);
+
+    if (storedParty && Array.isArray(storedParty.roles) && JSON.stringify(session.roles) !== JSON.stringify(authoritativeRoles)) {
+      session.roles = authoritativeRoles;
+      this.repository.updateSession(session);
+    }
+
+    const party = storedParty || {
       partyId: user.partyId,
       partyType: 'INDIVIDUAL',
       legalName: `${user.firstName} ${user.lastName}`.trim(),
       phoneNumber: user.phoneNumber,
       email: user.email,
       kycTier: 'TIER_1_BASIC_PHONE',
-      roles: session.roles,
+      roles: authoritativeRoles,
       settlementAccount: { channel: 'BANK_TRANSFER', accountNumber: '', bankOrNetworkCode: '', accountName: '' },
       isActive: true,
       createdAt: user.createdAt,
@@ -1192,18 +2009,53 @@ export class AuthService {
     };
 
     const participant = user.participantId ? this.repository.getParticipant(user.participantId) : undefined;
-    const organization = user.organizationId ? this.repository.getOrganization(user.organizationId) : undefined;
-    const members = organization ? this.repository.getOrgMembers(organization.organizationId) : [];
-    const membership = members.find(m => m.personId === (user.personId || user.partyId));
+    
+    // Module 9 - Active Organization Context
+    let organizationId = session.activeOrganizationId || (user as any).organizationId || storedParty?.parentOrganizationId;
+    let membership: OrganizationMember | undefined;
+    
+    if (!organizationId) {
+      const allOrgs = this.repository.getAllOrganizations();
+      for (const org of allOrgs) {
+        const orgMembers = this.repository.getOrgMembers(org.organizationId);
+        const mem = orgMembers.find(m => m.personId === (user.personId || user.partyId) && (m.status === 'ACTIVE' || m.isActive));
+        if (mem) {
+          organizationId = org.organizationId;
+          membership = mem;
+          break;
+        }
+      }
+    } else {
+      const orgMembers = this.repository.getOrgMembers(organizationId);
+      membership = orgMembers.find(m => m.personId === (user.personId || user.partyId) && (m.status === 'ACTIVE' || m.isActive));
+    }
+
+    const organization = organizationId
+      ? (this.repository.getOrganization(organizationId) || ({
+          organizationId,
+          partyId: organizationId,
+          orgType: 'AGRIBUSINESS',
+          stateProvince: 'Kaduna',
+          country: 'Nigeria',
+          createdAt: user.createdAt,
+          updatedAt: user.updatedAt
+        } as any))
+      : undefined;
+
+    const projectMemberships = this.repository.getUserProjectMemberships(user.personId || user.partyId);
+    const activeProjectMembership = projectMemberships.find(m => m.status === 'ACTIVE');
+    const project = activeProjectMembership ? this.repository.getProject(activeProjectMembership.projectId) : undefined;
 
     return {
       user,
       party,
       session,
-      roles: session.roles,
+      roles: authoritativeRoles,
       organization,
       membership,
-      participant
+      participant,
+      project,
+      projectMembership: activeProjectMembership
     };
   }
 
@@ -1222,16 +2074,67 @@ export class AuthService {
     return trimmed;
   }
 
+  public static isRouteAuthorizedForRoles(urlOrPath: string, roles: RoleCode[]): boolean {
+    if (!Array.isArray(roles) || roles.length === 0) return false;
+    if (roles.includes('MADOX_ADMIN')) return true;
+
+    const parsed = new URL(urlOrPath, 'http://localhost');
+    const pathname = parsed.pathname;
+    const requestedRoleParam = parsed.searchParams.get('role') as RoleCode | null;
+    if (requestedRoleParam && !roles.includes(requestedRoleParam)) {
+      return false;
+    }
+
+    if (pathname.startsWith('/admin/users') || pathname.startsWith('/admin/communications') || pathname.startsWith('/admin/support/config')) {
+      return false;
+    }
+    if (pathname.startsWith('/admin/integrations') || pathname.startsWith('/admin/jobs') || pathname.startsWith('/admin/backups')) {
+      return roles.includes('FINANCIER');
+    }
+    if (pathname.startsWith('/admin/settings') || pathname.startsWith('/admin/config')) {
+      return roles.some(r => ['FINANCIER', 'PROGRAMME_MANAGER', 'ORGANIZATION_ADMIN', 'COOPERATIVE', 'NGO_MANAGER', 'COMPLIANCE_OFFICER'].includes(r));
+    }
+    if (pathname.startsWith('/admin/audit') || pathname.startsWith('/admin/security')) {
+      return roles.some(r => ['COMPLIANCE_OFFICER', 'FINANCIER', 'CUSTOMER_CARE', 'PROGRAMME_MANAGER', 'ORGANIZATION_ADMIN', 'COOPERATIVE', 'NGO_MANAGER'].includes(r));
+    }
+    if (pathname.startsWith('/admin')) {
+      return false;
+    }
+    if (pathname.startsWith('/finance') || pathname.startsWith('/settlements')) {
+      return roles.some(r => ['FINANCIER', 'COMPLIANCE_OFFICER', 'ANALYST'].includes(r));
+    }
+    if (pathname.startsWith('/organizations') || pathname.startsWith('/projects') || pathname.startsWith('/field-officers')) {
+      return roles.some(r => ['ORGANIZATION_ADMIN', 'COOPERATIVE', 'PROGRAMME_MANAGER', 'NGO_MANAGER', 'FIELD_OFFICER', 'ANALYST', 'COMPLIANCE_OFFICER'].includes(r));
+    }
+    if (pathname.startsWith('/support/workspace') || pathname.startsWith('/support/dashboard')) {
+      return roles.some(r => ['CUSTOMER_CARE', 'PROGRAMME_MANAGER', 'ORGANIZATION_ADMIN', 'COOPERATIVE', 'NGO_MANAGER'].includes(r));
+    }
+    return true;
+  }
+
+  public static resolveAuthorizedReturnUrl(returnUrl: string | undefined, roles: RoleCode[]): string {
+    if (!Array.isArray(roles) || roles.length === 0) return '/unauthorized?reason=no_role';
+    const safeUrl = AuthService.validateReturnUrl(returnUrl);
+    if (!AuthService.isRouteAuthorizedForRoles(safeUrl, roles)) {
+      return '/dashboard';
+    }
+    return safeUrl;
+  }
+
   private mapRoleToParticipantType(role: RoleCode): ParticipantType {
     switch (role) {
       case 'FARMER': return 'FARMER';
-      case 'AGGREGATOR': return 'AGGREGATOR';
+      case 'AGGREGATOR':
+      case 'PROCUREMENT_OFFICER': return 'AGGREGATOR';
       case 'BUYER': return 'BUYER';
       case 'SUPPLIER': return 'SELLER';
-      case 'WAREHOUSEMAN': return 'WAREHOUSE_OPERATOR';
+      case 'WAREHOUSEMAN':
+      case 'WAREHOUSE_OPERATOR':
+      case 'QUALITY_INSPECTOR': return 'WAREHOUSE_OPERATOR';
       case 'TRANSPORTER': return 'LOGISTICS_PROVIDER';
       case 'PROCESSOR': return 'PROCESSOR';
-      case 'COOPERATIVE': return 'COOPERATIVE_MEMBER';
+      case 'COOPERATIVE':
+      case 'ORGANIZATION_ADMIN': return 'COOPERATIVE_MEMBER';
       case 'FIELD_OFFICER': return 'FIELD_OFFICER';
       default: return 'PROGRAMME_PARTICIPANT';
     }

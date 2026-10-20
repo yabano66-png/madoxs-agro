@@ -1,0 +1,59 @@
+# ==============================================================================
+# MADOX AGRICULTURAL TRANSACTION & INTELLIGENCE PLATFORM (MATIP)
+# Git Ignore Configuration
+# ==============================================================================
+
+# 1. Environment & Sensitive Credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.cert
+*.pfx
+*.pkcs12
+cookies*.txt
+*_token*.txt
+*credentials*
+*secret*.json
+!tests/*
+
+# 2. Runtime & Local State Data
+/data/
+runtime-auth-state.json
+*.sqlite
+*.sqlite3
+*.db
+
+# 3. Dependencies & Build Artifacts
+node_modules/
+dist/
+build/
+coverage/
+.next/
+.turbo/
+.cache/
+
+# 4. Logs & Debugging Files
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# 5. Temporary & Scratch Files
+scratch/
+backups/
+tmp/
+temp/
+.temp/
+
+# 6. Operating System & Editor Files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*~

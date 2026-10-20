@@ -16,12 +16,27 @@ export interface BadgeProps {
   className?: string;
 }
 
-export function renderBadge(props: BadgeProps): string {
-  const tone = props.tone || 'neutral';
-  const dot = props.showDot ? '<span class="mx-badge-dot"></span>' : '';
-  const cls = ['mx-badge', `mx-badge-${tone}`, props.className || ''].filter(Boolean).join(' ');
+export function renderBadge(
+  propsOrLabel: BadgeProps | string,
+  toneArg?: BadgeTone,
+  options?: { showDot?: boolean; className?: string }
+): string {
+  const props: BadgeProps = typeof propsOrLabel === 'string'
+    ? {
+        label: propsOrLabel,
+        tone: toneArg || 'neutral',
+        showDot: options?.showDot,
+        className: options?.className
+      }
+    : propsOrLabel;
 
-  return `<span class="${cls}">${dot}${props.label}</span>`;
+  const tone = props.tone || toneArg || 'neutral';
+  const dot = props.showDot || options?.showDot ? '<span class="mx-badge-dot"></span>' : '';
+  const cls = ['mx-badge', `mx-badge-${tone}`, props.className || options?.className || ''].filter(Boolean).join(' ');
+  const rawLabel = props.label !== undefined && props.label !== null ? String(props.label) : '';
+  const displayLabel = rawLabel === 'undefined' ? 'STANDARD' : rawLabel;
+
+  return `<span class="${cls}">${dot}${displayLabel}</span>`;
 }
 
 /**

@@ -434,7 +434,7 @@ describe('MATIP Module 6 — Login, Logout & Session Management', () => {
     });
     assert.strictEqual(adminApiRes.status, 403);
     const apiJson = await adminApiRes.json() as any;
-    assert.ok(apiJson.error.includes('Forbidden'));
+    assert.ok(apiJson.error.includes('Access Denied'));
   });
 
   // ============================================================

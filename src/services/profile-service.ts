@@ -28,7 +28,8 @@ export class ProfileService {
     if (!party) throw new Error(`Core party entity '${user.partyId}' not found.`);
 
     // 1. Gather farms registered under this party
-    const farms = this.repository.getFarmsByOwner(user.partyId);
+    const userParticipant = this.repository.getAllParticipants().find(p => p.partyId === user.partyId);
+    const farms = userParticipant ? this.repository.getFarmsByParticipant(userParticipant.participantId) : [];
     const totalHectares = farms.reduce((sum, f) => sum + f.calculatedAreaHa, 0);
 
     // 2. Gather transactions and tickets
@@ -43,18 +44,52 @@ export class ProfileService {
     // Look up settlement splits for input loan recovery
     const outstandingLoan = 0; // Default or calculated from active credit facilities
 
-    // 4. Default notification preferences
+    // 4. Fetch actual organization memberships
+    const memberships = this.repository.getOrgMembers(user.organizationId || '').filter(m => m.personId === (user.personId || user.partyId));
+    // If they have no orgId set but have memberships, we would need to search all. In our in-memory store, getOrgMembers takes orgId.
+    // Let's iterate all orgs to find all memberships for the user.
+    const allOrgs = this.repository.getAllOrganizations();
+    const actualMemberships = [];
+    for (const org of allOrgs) {
+      const orgMembers = this.repository.getOrgMembers(org.organizationId);
+      const userMem = orgMembers.find(m => m.personId === (user.personId || user.partyId));
+      if (userMem) {
+        actualMemberships.push({
+          organizationId: org.organizationId,
+          organizationName: org.legalName || org.orgType,
+          membershipRole: userMem.membershipRole,
+          joinedDate: userMem.joinedDate,
+          status: userMem.status || (userMem.isActive ? 'ACTIVE' : 'SUSPENDED')
+        });
+      }
+    }
+
+    // 5. Load persisted or default notification preferences
+    const storedPrefs = this.repository.getUserCommunicationPreferences(user.partyId) || this.repository.getUserCommunicationPreferences(user.userId);
     const defaultNotifs: NotificationPreferences = {
-      smsAlerts: true,
-      emailAlerts: true,
-      inAppAlerts: true,
-      marketPriceUpdates: true,
-      transactionAlerts: true
+      smsAlerts: storedPrefs ? storedPrefs.smsAlerts : true,
+      emailAlerts: storedPrefs ? storedPrefs.emailAlerts : true,
+      inAppAlerts: storedPrefs ? storedPrefs.inAppAlerts : true,
+      marketPriceUpdates: storedPrefs ? storedPrefs.marketPriceUpdates : true,
+      transactionAlerts: storedPrefs ? storedPrefs.transactionAlerts : true,
+      pushAlerts: storedPrefs ? storedPrefs.pushAlerts : false,
+      marketingAndAnnouncements: storedPrefs ? storedPrefs.marketingAndAnnouncements : true,
+      complianceReminders: storedPrefs ? storedPrefs.complianceReminders : true,
+      logisticsAndOrderAlerts: storedPrefs ? storedPrefs.logisticsAndOrderAlerts : true,
+      agricultureAndWarehouseAlerts: storedPrefs ? storedPrefs.agricultureAndWarehouseAlerts : true,
+      supportAndIntelligenceAlerts: storedPrefs ? storedPrefs.supportAndIntelligenceAlerts : true,
+      digestFrequency: storedPrefs ? storedPrefs.digestFrequency : 'IMMEDIATE',
+      disabledCategories: storedPrefs ? storedPrefs.disabledCategories : [],
+      unsubscribedFromMarketingAt: storedPrefs?.unsubscribedFromMarketingAt,
+      updatedAt: storedPrefs?.updatedAt || user.updatedAt
     };
 
     return {
       userId: user.userId,
       partyId: user.partyId,
+      accountType: user.accountType,
+      identityVerification: user.identityVerification,
+      organizationVerification: user.organizationVerification,
       personalInfo: {
         firstName: user.firstName,
         middleName: user.middleName,
@@ -73,12 +108,13 @@ export class ProfileService {
         totalHectares: Math.round(totalHectares * 100) / 100,
         activeCommodities: commodities.length > 0 ? commodities : ['MAIZE', 'SOYBEANS']
       },
-      organizationMemberships: [
+      organizationMemberships: actualMemberships.length > 0 ? actualMemberships : [
         {
           organizationId: 'org_madox_network',
           organizationName: 'Madox Agricultural Network',
           membershipRole: party.roles[0] || 'PARTICIPANT',
-          joinedDate: user.createdAt
+          joinedDate: user.createdAt,
+          status: 'ACTIVE'
         }
       ],
       roles: party.roles,
@@ -114,6 +150,48 @@ export class ProfileService {
 
     user.updatedAt = new Date().toISOString();
     this.repository.saveUser(user);
+
+    if (updates.notificationPreferences) {
+      const existing = this.repository.getUserCommunicationPreferences(user.partyId) || {
+        partyId: user.partyId,
+        userId: user.userId,
+        inAppAlerts: true,
+        emailAlerts: true,
+        smsAlerts: true,
+        pushAlerts: false,
+        marketPriceUpdates: true,
+        transactionAlerts: true,
+        marketingAndAnnouncements: true,
+        complianceReminders: true,
+        logisticsAndOrderAlerts: true,
+        agricultureAndWarehouseAlerts: true,
+        supportAndIntelligenceAlerts: true,
+        digestFrequency: 'IMMEDIATE' as const,
+        disabledCategories: [] as any[],
+        updatedAt: user.updatedAt
+      };
+      const np = updates.notificationPreferences;
+      this.repository.saveUserCommunicationPreferences({
+        ...existing,
+        partyId: user.partyId,
+        userId: user.userId,
+        inAppAlerts: np.inAppAlerts !== undefined ? Boolean(np.inAppAlerts) : existing.inAppAlerts,
+        emailAlerts: np.emailAlerts !== undefined ? Boolean(np.emailAlerts) : existing.emailAlerts,
+        smsAlerts: np.smsAlerts !== undefined ? Boolean(np.smsAlerts) : existing.smsAlerts,
+        pushAlerts: np.pushAlerts !== undefined ? Boolean(np.pushAlerts) : existing.pushAlerts,
+        marketPriceUpdates: np.marketPriceUpdates !== undefined ? Boolean(np.marketPriceUpdates) : existing.marketPriceUpdates,
+        transactionAlerts: true, // Transaction & critical security alerts cannot be suppressed
+        marketingAndAnnouncements: np.marketingAndAnnouncements !== undefined ? Boolean(np.marketingAndAnnouncements) : existing.marketingAndAnnouncements,
+        complianceReminders: np.complianceReminders !== undefined ? Boolean(np.complianceReminders) : existing.complianceReminders,
+        logisticsAndOrderAlerts: np.logisticsAndOrderAlerts !== undefined ? Boolean(np.logisticsAndOrderAlerts) : existing.logisticsAndOrderAlerts,
+        agricultureAndWarehouseAlerts: np.agricultureAndWarehouseAlerts !== undefined ? Boolean(np.agricultureAndWarehouseAlerts) : existing.agricultureAndWarehouseAlerts,
+        supportAndIntelligenceAlerts: np.supportAndIntelligenceAlerts !== undefined ? Boolean(np.supportAndIntelligenceAlerts) : existing.supportAndIntelligenceAlerts,
+        digestFrequency: np.digestFrequency || existing.digestFrequency,
+        disabledCategories: (np.disabledCategories as any) || existing.disabledCategories,
+        unsubscribedFromMarketingAt: np.marketingAndAnnouncements === false ? user.updatedAt : existing.unsubscribedFromMarketingAt,
+        updatedAt: user.updatedAt
+      });
+    }
 
     return this.getUserProfile(userId);
   }

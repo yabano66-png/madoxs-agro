@@ -88,14 +88,21 @@ describe('MATIP Module 3 — Identity & Organization Domain', () => {
 
 describe('MATIP Module 3 — Agriculture Domain', () => {
   const farmId = 'farm_m3_001';
+  const fieldId = 'fld_m3_001';
   const cropId = 'cycle_m3_001';
+  const participantId = 'part_m3_001';
 
   it('should save and retrieve a Farm', () => {
     const farm: Farm = {
-      farmId, ownerPartyId: 'pty_m3_001', farmName: 'North Plot',
+      farmId, participantId, farmName: 'North Plot',
+      country: 'Nigeria',
       stateProvince: 'Kaduna', lgaDistrict: 'Soba', village: 'Ikulu',
+      operationalRelationship: 'OWNER',
       boundaryCoordinates: [{ lat: 10.5, lon: 7.4 }],
-      calculatedAreaHa: 3.2, createdAt: now,
+      calculatedAreaHa: 3.2, 
+      status: 'ACTIVE',
+      verificationStatus: 'UNVERIFIED',
+      createdAt: now, updatedAt: now
     };
     repo.saveFarm(farm);
     const found = repo.getFarm(farmId);
@@ -103,21 +110,23 @@ describe('MATIP Module 3 — Agriculture Domain', () => {
     assert.strictEqual(found.calculatedAreaHa, 3.2);
   });
 
-  it('should list farms by owner', () => {
-    const farms = repo.getFarmsByOwner('pty_m3_001');
+  it('should list farms by participant', () => {
+    const farms = repo.getFarmsByParticipant(participantId);
     assert.strictEqual(farms.length, 1);
     assert.strictEqual(farms[0].farmId, farmId);
   });
 
-  it('should save and retrieve a CropCycle', () => {
+  it('should save and retrieve a CropCycle (via Field)', () => {
+    repo.saveField({ fieldId, farmId, fieldName: 'Plot 1', calculatedAreaHa: 3.2, status: 'ACTIVE', verificationStatus: 'UNVERIFIED', createdAt: now, updatedAt: now });
+
     const cycle: CropCycle = {
-      cropCycleId: cropId, farmId, seasonCode: '2025A', cropCode: 'MAIZE',
+      cropCycleId: cropId, fieldId, seasonCode: '2025A', cropCode: 'MAIZE',
       varietyName: 'DKXL-01', sowingDate: '2025-04-01',
-      expectedHarvestDate: '2025-08-15', targetYieldMt: 9.6,
-      status: 'PLANTED', createdAt: now,
+      expectedHarvestDate: '2025-08-15', cultivatedAreaHa: 3.2, expectedYieldMtPerHa: 3, expectedProductionMt: 9.6,
+      status: 'PLANTED', verificationStatus: 'UNVERIFIED', createdAt: now, updatedAt: now
     };
     repo.saveCropCycle(cycle);
-    const cycles = repo.getCropCyclesForFarm(farmId);
+    const cycles = repo.getCropCyclesForField(fieldId);
     assert.strictEqual(cycles.length, 1);
     assert.strictEqual(cycles[0].cropCode, 'MAIZE');
   });
@@ -127,8 +136,8 @@ describe('MATIP Module 3 — Agriculture Domain', () => {
       harvestEventId: 'hvt_m3_001', cropCycleId: cropId,
       harvestDate: '2025-08-20', grossBags: 120, tareBagWeightKg: 2.0,
       fieldMoisturePct: 14.2, recordedNetWeightKg: 5760,
-      recordedByPartyId: 'pty_m3_001',
-      geoPoint: { lat: 10.5, lon: 7.4 }, createdAt: now,
+      recordedByUserId: 'usr_m3_001', verificationStatus: 'UNVERIFIED',
+      geoPoint: { lat: 10.5, lon: 7.4 }, createdAt: now, updatedAt: now
     };
     repo.saveHarvestEvent(harvest);
     const found = repo.getHarvestEventsForCycle(cropId);

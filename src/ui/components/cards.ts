@@ -26,7 +26,7 @@ export interface KpiCardProps {
 
 export function renderKpiCard(props: KpiCardProps): string {
   const statusClass = props.status ? ` kpi-${props.status}` : '';
-  const iconMarkup = props.icon ? `<span style="color: var(--mx-text-muted);">${renderIcon(props.icon, { size: 20 })}</span>` : '';
+  const iconMarkup = props.icon ? `<span class="mx-kpi-icon-pill">${renderIcon(props.icon, { size: 18 })}</span>` : '';
 
   let trendMarkup = '';
   if (props.trend) {

@@ -13,6 +13,44 @@
 import { renderIcon, type IconName } from '../icons.ts';
 import { getMadoxThemeCss } from '../theme-css.ts';
 import type { RoleCode } from '../../types/entities.ts';
+import type { PermissionString } from '../../types/authorization.ts';
+import { ROLE_REGISTRY } from '../../services/authorization-service.ts';
+import { getMadoxI18nScript } from '../i18n.ts';
+import { getStaffRoleInfo } from '../../types/auth-profile-dashboard.ts';
+export { getStaffRoleInfo };
+
+export function escapeHtml(str: unknown): string {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function getIcon(name: string, size = 16): string {
+  const iconMap: Record<string, IconName> = {
+    'Sprout': 'leaf',
+    'layers': 'scale',
+    'briefcase': 'building',
+    'shopping-cart': 'credit-card',
+    'shopping-bag': 'credit-card',
+    'tag': 'dollar-sign',
+    'landmark': 'building',
+    'headset': 'phone',
+    'file-check': 'shield-check',
+    'bar-chart-3': 'chart-bar',
+    'compass': 'search',
+    'clock': 'calendar',
+    'grid': 'chart-bar',
+    'cpu': 'settings',
+    'shield': 'shield-check',
+    'megaphone': 'bell'
+  };
+  const resolved = (iconMap[name] || name) as IconName;
+  return renderIcon(resolved, { size });
+}
 
 export interface NavItemConfig {
   id: string;
@@ -20,7 +58,8 @@ export interface NavItemConfig {
   url: string;
   icon: IconName;
   badge?: string | number;
-  roles?: RoleCode[];
+  permissions?: PermissionString[];
+  allowedRoles?: RoleCode[];
 }
 
 export interface NavGroupConfig {
@@ -36,96 +75,216 @@ export interface BreadcrumbItem {
 export interface AppShellProps {
   title: string;
   description?: string;
-  breadcrumbs?: BreadcrumbItem[];
+  subtitle?: string;
+  breadcrumbs?: Array<BreadcrumbItem | string>;
   actions?: string;
   activeNavId?: string;
+  userRole?: string;
   user?: {
-    fullName: string;
+    fullName?: string;
+    firstName?: string;
+    lastName?: string;
     email?: string;
     roles?: RoleCode[];
     activeRole?: string;
+    role?: string;
     partyId?: string;
+    organizationName?: string;
+    unreadNotificationsCount?: number;
+    accountType?: string;
+    identityVerification?: any;
   };
-  content: string;
+  content?: string;
+  contentHtml?: string;
 }
 
+export const VENDOR_NAVIGATION_ITEMS: NavItemConfig[] = [
+  { id: 'marketplace', label: 'Commodity Marketplace', url: '/marketplace', icon: 'shopping-cart' },
+  { id: 'vendor_inputs', label: 'My Inputs', url: '/vendor-workspace?tab=inputs', icon: 'leaf' },
+  { id: 'vendor_farmer_orders', label: 'Customer Order', url: '/vendor-workspace?tab=customer-orders', icon: 'shopping-bag' },
+  { id: 'vendor_help_orders', label: 'Help Orders', url: '/vendor-workspace?tab=help-orders', icon: 'phone' },
+  { id: 'vendor_subscription', label: 'Subscription', url: '/vendor-workspace?tab=subscription', icon: 'credit-card' },
+  { id: 'vendor_reports', label: 'Reports', url: '/vendor-workspace?tab=reports', icon: 'file-text' },
+  { id: 'wallet', label: 'Wallet', url: '/vendor-workspace?tab=wallet', icon: 'dollar-sign' },
+  { id: 'vendor_farmers', label: 'Farmers', url: '/vendor-workspace?tab=farmers', icon: 'users' },
+  { id: 'financing', label: 'Capital & Grants', url: '/financing', icon: 'trending-up' }
+];
+
+export const PERSONAL_NAVIGATION_ITEMS: NavItemConfig[] = [
+  { id: 'personal_dashboard', label: 'Personal Account Dashboard', url: '/buyer-workspace?tab=dashboard', icon: 'chart-bar' },
+  { id: 'marketplace', label: 'Commodity Marketplace', url: '/marketplace', icon: 'shopping-cart' },
+  { id: 'personal_orders', label: 'Orders', url: '/buyer-workspace?tab=orders', icon: 'shopping-bag' },
+  { id: 'personal_transactions', label: 'Transaction History', url: '/buyer-workspace?tab=transactions', icon: 'file-text' },
+  { id: 'wallet', label: 'Wallet', url: '/buyer-workspace?tab=wallet', icon: 'dollar-sign' },
+  { id: 'financing', label: 'Capital and Grant', url: '/financing', icon: 'trending-up' }
+];
+
+export const ORGANIZATION_NAVIGATION_ITEMS: NavItemConfig[] = [
+  { id: 'marketplace', label: 'Commodity Marketplace', url: '/marketplace', icon: 'shopping-cart' },
+  { id: 'org_inputs', label: 'My Inputs', url: '/organization?tab=inputs', icon: 'leaf' },
+  { id: 'org_customer_orders', label: 'Customer Order', url: '/organization?tab=customer-orders', icon: 'shopping-bag' },
+  { id: 'org_help_orders', label: 'Help Orders', url: '/organization?tab=help-orders', icon: 'phone' },
+  { id: 'org_subscription', label: 'Subscription', url: '/organization?tab=subscription', icon: 'credit-card' },
+  { id: 'org_reports', label: 'Reports', url: '/organization?tab=reports', icon: 'file-text' },
+  { id: 'wallet', label: 'Wallet', url: '/organization?tab=wallet', icon: 'dollar-sign' },
+  { id: 'org_farmers', label: 'Farmers', url: '/organization?tab=farmers', icon: 'users' },
+  { id: 'financing', label: 'Capital & Grants', url: '/financing', icon: 'trending-up' }
+];
+
 /**
- * Master Enterprise Navigation Map across all Madox modules
+ * Master Enterprise Navigation Map across all Madox modules.
+ * Strictly maps each workspace to its real route and permitted roles.
  */
 export const MADOX_NAVIGATION_GROUPS: NavGroupConfig[] = [
   {
-    title: 'Core Workspaces',
+    title: 'Command Center',
     items: [
-      { id: 'dashboard', label: 'Role Dashboard', url: '/dashboard', icon: 'chart-bar' },
-      { id: 'profile', label: 'Agricultural Passport', url: '/profile', icon: 'shield-check' },
-      { id: 'wallet', label: 'Digital Wallet', url: '/wallet', icon: 'credit-card' },
+      { id: 'dashboard', label: 'Super Admin Dashboard', url: '/admin', icon: 'chart-bar', allowedRoles: ['MADOX_ADMIN'] },
+      { id: 'search', label: 'Global Search & Discovery', url: '/search', icon: 'search' },
+      { id: 'notifications', label: 'Notification Center', url: '/notifications', icon: 'bell' },
+      { id: 'wallet', label: 'Digital Wallet', url: '/wallet', icon: 'dollar-sign' }
     ]
   },
   {
-    title: 'Production & Field',
+    title: 'Accounts & Staff Governance',
     items: [
-      { id: 'farms', label: 'Farms & Polygons', url: '/dashboard#farms', icon: 'map-pin', roles: ['FARMER', 'FIELD_OFFICER', 'MADOX_ADMIN'] },
-      { id: 'production', label: 'Crop Cycles & Yields', url: '/dashboard#production', icon: 'leaf', roles: ['FARMER', 'FIELD_OFFICER', 'MADOX_ADMIN'] },
-      { id: 'weighbridge', label: 'Weighbridge Intake', url: '/dashboard#weighbridge', icon: 'scale', roles: ['AGGREGATOR', 'MADOX_ADMIN'] },
+      { id: 'admin_users', label: 'User Directory & Staff Roles', url: '/admin/users', icon: 'users', allowedRoles: ['MADOX_ADMIN'] },
+      { id: 'organizations', label: 'Organizations & Partners', url: '/organizations', icon: 'building', allowedRoles: ['MADOX_ADMIN', 'ORGANIZATION_ADMIN', 'COOPERATIVE', 'PROGRAMME_MANAGER', 'NGO_MANAGER'] },
+      { id: 'participants', label: 'Registered Farmers', url: '/participants', icon: 'users', allowedRoles: ['MADOX_ADMIN', 'ORGANIZATION_ADMIN', 'COOPERATIVE', 'PROGRAMME_MANAGER', 'NGO_MANAGER', 'FIELD_OFFICER'] }
     ]
   },
   {
-    title: 'Supply Chain & Storage',
+    title: 'Marketplace & Supply Chain',
     items: [
-      { id: 'warehouse', label: 'Warehouses & Silos', url: '/dashboard#warehouse', icon: 'warehouse', roles: ['WAREHOUSEMAN', 'AGGREGATOR', 'MADOX_ADMIN'] },
-      { id: 'logistics', label: 'Logistics & Haulage', url: '/dashboard#logistics', icon: 'truck', roles: ['TRANSPORTER', 'AGGREGATOR', 'MADOX_ADMIN'] },
-      { id: 'marketplace', label: 'Commodity Trading', url: '/#marketplace', icon: 'dollar-sign' },
+      { id: 'marketplace', label: 'Commodity Marketplace', url: '/marketplace', icon: 'dollar-sign' },
+      { id: 'orders', label: 'Orders & Fulfillment', url: '/orders', icon: 'credit-card', allowedRoles: ['MADOX_ADMIN', 'BUYER', 'PROCESSOR', 'SUPPLIER', 'WAREHOUSEMAN', 'TRANSPORTER', 'CUSTOMER_CARE', 'PROGRAMME_MANAGER', 'ORGANIZATION_ADMIN'] },
+      { id: 'warehouse', label: 'Warehouses & Silos', url: '/warehouse', icon: 'warehouse', allowedRoles: ['MADOX_ADMIN', 'WAREHOUSEMAN', 'WAREHOUSE_OPERATOR', 'PROGRAMME_MANAGER', 'ORGANIZATION_ADMIN', 'QUALITY_INSPECTOR'] },
+      { id: 'quality', label: 'Quality Inspections', url: '/quality', icon: 'shield-check', allowedRoles: ['MADOX_ADMIN', 'QUALITY_INSPECTOR', 'WAREHOUSEMAN', 'WAREHOUSE_OPERATOR', 'FIELD_OFFICER', 'BUYER', 'PROCUREMENT_OFFICER', 'PROGRAMME_MANAGER', 'COMPLIANCE_OFFICER'] },
+      { id: 'logistics', label: 'Logistics & Haulage', url: '/logistics', icon: 'truck', allowedRoles: ['MADOX_ADMIN', 'TRANSPORTER', 'WAREHOUSEMAN', 'WAREHOUSE_OPERATOR', 'BUYER', 'SUPPLIER', 'AGGREGATOR', 'PROCUREMENT_OFFICER', 'PROGRAMME_MANAGER'] }
     ]
   },
   {
-    title: 'Financial & Compliance',
+    title: 'Finance & Capital',
     items: [
-      { id: 'settlement', label: 'Multi-Party Clearing', url: '/dashboard#settlement', icon: 'credit-card', roles: ['FINANCIER', 'MADOX_ADMIN', 'AGGREGATOR'] },
-      { id: 'intelligence', label: 'Financing Dossier (FRI)', url: '/dashboard#fri', icon: 'file-text' },
-      { id: 'audit', label: 'Audit Journal', url: '/dashboard#audit', icon: 'lock', roles: ['MADOX_ADMIN'] },
+      { id: 'settlement', label: 'Settlement & Reconciliation', url: '/settlements', icon: 'credit-card', allowedRoles: ['MADOX_ADMIN', 'FINANCIER'] },
+      { id: 'payments', label: 'Payments & Escrow', url: '/payments', icon: 'credit-card', allowedRoles: ['MADOX_ADMIN', 'FINANCIER', 'BUYER', 'PROCESSOR', 'SUPPLIER', 'FARMER', 'CUSTOMER_CARE'] },
+      { id: 'financing', label: 'Capital & Grants', url: '/financing', icon: 'trending-up' }
+    ]
+  },
+  {
+    title: 'Customer Care & Audit',
+    items: [
+      { id: 'support_queue', label: 'Support & Helpdesk Queue', url: '/support/workspace', icon: 'phone', allowedRoles: ['MADOX_ADMIN', 'CUSTOMER_CARE', 'FINANCIER'] },
+      { id: 'admin_audit', label: 'Cryptographic Audit Trail', url: '/admin/audit', icon: 'shield-check', allowedRoles: ['MADOX_ADMIN', 'COMPLIANCE_OFFICER'] }
     ]
   }
 ];
 
-export function renderAppShell(props: AppShellProps): string {
-  const activeId = props.activeNavId || 'dashboard';
-  const user = props.user || {
-    fullName: 'Platform User',
-    email: 'user@madox.ng',
-    roles: ['FARMER'] as RoleCode[],
-    activeRole: 'FARMER',
-    partyId: 'pty_current'
+export function renderAppShell(
+  propsOrActiveId: AppShellProps | string,
+  contentArg?: string,
+  userArg?: AppShellProps['user']
+): string {
+  const rawProps: any =
+    typeof propsOrActiveId === 'string'
+      ? {
+          title: propsOrActiveId.replace(/[-_]/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
+          activeNavId: propsOrActiveId,
+          content: contentArg || '',
+          user: userArg
+        }
+      : propsOrActiveId;
+
+  const props: AppShellProps = {
+    ...rawProps,
+    title: rawProps.title || rawProps.pageTitle || 'Enterprise Workspace'
   };
 
-  const userInitials = user.fullName
+  const activeId = props.activeNavId || 'dashboard';
+  const rawUser = props.user || ({} as any);
+  const resolvedRoles: RoleCode[] = Array.isArray(rawUser.roles) && rawUser.roles.length > 0
+    ? rawUser.roles
+    : (props.userRole ? [props.userRole as RoleCode] : (rawUser.activeRole ? [rawUser.activeRole as RoleCode] : (rawUser.role ? [rawUser.role as RoleCode] : ['FARMER'])));
+
+  const activeRoleLabel = (rawUser.activeRole && resolvedRoles.includes(rawUser.activeRole as RoleCode))
+    ? rawUser.activeRole
+    : (props.userRole || rawUser.role || resolvedRoles[0] || 'FARMER');
+
+  const displayName =
+    rawUser.fullName ||
+    `${rawUser.firstName || ''} ${rawUser.lastName || ''}`.trim() ||
+    'Platform Participant';
+
+  const userInitials = displayName
     .split(' ')
-    .map(p => p[0])
+    .filter(Boolean)
+    .map((p: string) => p[0])
     .join('')
     .substring(0, 2)
-    .toUpperCase();
+    .toUpperCase() || 'MP';
 
-  // Filter navigation by active user roles
-  const userRoles = user.roles || ['FARMER'];
-  const isSuperAdmin = userRoles.includes('MADOX_ADMIN');
+  // Filter navigation strictly by active role (or assigned roles)
+  const navEvalRoles: RoleCode[] = activeRoleLabel
+    ? [activeRoleLabel as RoleCode]
+    : resolvedRoles;
+  const isSuperAdmin = navEvalRoles.includes('MADOX_ADMIN');
 
-  const navGroupsMarkup = MADOX_NAVIGATION_GROUPS.map(grp => {
-    const visibleItems = grp.items.filter(item => {
-      if (isSuperAdmin) return true;
-      if (!item.roles || item.roles.length === 0) return true;
-      return item.roles.some(r => userRoles.includes(r));
-    });
+  // Authoritatively resolve account type so non-admin users always preserve their account sidebar
+  const resolvedAccountType = rawUser.accountType || (
+    resolvedRoles.includes('ORGANIZATION_ADMIN') || resolvedRoles.includes('COOPERATIVE') || resolvedRoles.includes('PROGRAMME_MANAGER') || resolvedRoles.includes('NGO_MANAGER')
+      ? 'ORGANIZATION'
+      : (resolvedRoles.includes('SUPPLIER') || resolvedRoles.includes('FARMER') ? 'VENDOR' : 'PERSONAL')
+  );
 
-    if (visibleItems.length === 0) return '';
+  const isOrganizationSidebar = !isSuperAdmin && (
+    resolvedAccountType === 'ORGANIZATION' ||
+    ['ORGANIZATION_ADMIN', 'COOPERATIVE', 'PROGRAMME_MANAGER', 'NGO_MANAGER'].includes(activeRoleLabel) ||
+    activeId.startsWith('org_') ||
+    activeId === 'organization' ||
+    activeId === 'admin_orgs'
+  );
 
-    return `
+  const isVendorSidebar = !isSuperAdmin && !isOrganizationSidebar && (
+    resolvedAccountType === 'VENDOR' ||
+    activeRoleLabel === 'SUPPLIER' ||
+    activeRoleLabel === 'FARMER' ||
+    activeId.startsWith('vendor_')
+  );
+
+  const isPersonalSidebar = !isSuperAdmin && !isOrganizationSidebar && !isVendorSidebar;
+
+  const vendorPromoPolicy = (rawUser as any).subscriptionPolicy || {};
+  const promoEnabled = vendorPromoPolicy.freePromotionEnabled !== undefined ? Boolean(vendorPromoPolicy.freePromotionEnabled) : true;
+  const promoEndDate = vendorPromoPolicy.freePromotionEndDate || '1/13/2027';
+
+  let navGroupsMarkup = '';
+  if (isPersonalSidebar) {
+    const staffInfo = getStaffRoleInfo(rawUser);
+    const navItems = [...PERSONAL_NAVIGATION_ITEMS];
+    if (staffInfo) {
+      navItems.push({
+        id: 'staff_role',
+        label: 'Staff Role',
+        url: '/buyer-workspace?tab=staff-role',
+        icon: (staffInfo.icon as any) || 'briefcase'
+      });
+    }
+
+    navGroupsMarkup = `
       <div class="mx-nav-group">
-        <div class="mx-nav-group-title">${grp.title}</div>
-        ${visibleItems.map(item => {
-          const isActive = item.id === activeId;
+        ${navItems.map(item => {
+          const isActive = item.id === activeId ||
+            (item.id === 'staff_role' && (activeId === 'staff_role' || activeId === 'staff-role')) ||
+            (item.id === 'personal_dashboard' && (activeId === 'buyer_workspace' || activeId === 'dashboard')) ||
+            (item.id === 'marketplace' && activeId === 'marketplace') ||
+            (item.id === 'personal_orders' && activeId === 'orders') ||
+            (item.id === 'personal_transactions' && activeId === 'transactions') ||
+            (item.id === 'wallet' && activeId === 'wallet') ||
+            (item.id === 'financing' && activeId === 'financing');
           const badge = item.badge !== undefined ? `<span class="mx-nav-badge">${item.badge}</span>` : '';
           return `
-            <a href="${item.url}" class="mx-nav-item${isActive ? ' active' : ''}" id="nav_${item.id}">
-              ${renderIcon(item.icon, { size: 18 })}
+            <a href="${item.url}" class="mx-nav-item${isActive ? ' active' : ''}" id="nav_${item.id}" data-personal-nav="${item.id}">
+              ${renderIcon(item.icon, { size: 19 })}
               <span>${item.label}</span>
               ${badge}
             </a>
@@ -133,21 +292,125 @@ export function renderAppShell(props: AppShellProps): string {
         }).join('')}
       </div>
     `;
-  }).join('');
+  } else if (isOrganizationSidebar) {
+    navGroupsMarkup = `
+      ${promoEnabled ? `
+      <div style="margin: 0.75rem 0.75rem 1rem 0.75rem; padding: 0.9rem 0.95rem; border-radius: 10px; background: rgba(21, 150, 106, 0.14); border: 1px solid rgba(21, 150, 106, 0.35); color: #D1FAE5; font-size: 0.85rem; line-height: 1.5; display: flex; gap: 0.65rem; align-items: flex-start;">
+        <span style="color: #34D399; flex-shrink: 0; margin-top: 0.1rem;">${renderIcon('check-circle', { size: 17 })}</span>
+        <span>Your listing fee is waived by a promotion until ${escapeHtml(promoEndDate)}. Your commodities are visible to buyers for free.</span>
+      </div>
+      ` : `
+      <div style="margin: 0.75rem 0.75rem 1rem 0.75rem; padding: 0.9rem 0.95rem; border-radius: 10px; background: rgba(217, 164, 65, 0.14); border: 1px solid rgba(217, 164, 65, 0.35); color: #FEF3C7; font-size: 0.85rem; line-height: 1.5; display: flex; gap: 0.65rem; align-items: flex-start;">
+        <span style="color: #FBBF24; flex-shrink: 0; margin-top: 0.1rem;">${renderIcon('credit-card', { size: 17 })}</span>
+        <span>Standard Organization Subscription: ₦${Number(vendorPromoPolicy.monthlyFeeNgn ?? 1000).toLocaleString()}/month (or ₦${Number(vendorPromoPolicy.annualFeeNgn ?? 8400).toLocaleString()}/year).</span>
+      </div>
+      `}
+      <div class="mx-nav-group">
+        ${ORGANIZATION_NAVIGATION_ITEMS.map(item => {
+          const isActive = item.id === activeId ||
+            (item.id === 'org_inputs' && (activeId === 'organization' || activeId === 'admin_orgs' || activeId === 'org_dashboard')) ||
+            (item.id === 'org_customer_orders' && activeId === 'org_orders') ||
+            (item.id === 'marketplace' && activeId === 'marketplace') ||
+            (item.id === 'wallet' && activeId === 'wallet') ||
+            (item.id === 'financing' && activeId === 'financing');
+          const badge = item.badge !== undefined ? `<span class="mx-nav-badge">${item.badge}</span>` : '';
+          return `
+            <a href="${item.url}" class="mx-nav-item${isActive ? ' active' : ''}" id="nav_${item.id}" data-org-nav="${item.id}">
+              ${renderIcon(item.icon, { size: 19 })}
+              <span>${item.label}</span>
+              ${badge}
+            </a>
+          `;
+        }).join('')}
+      </div>
+    `;
+  } else if (isVendorSidebar) {
+    navGroupsMarkup = `
+      ${promoEnabled ? `
+      <div style="margin: 0.75rem 0.75rem 1rem 0.75rem; padding: 0.9rem 0.95rem; border-radius: 10px; background: rgba(21, 150, 106, 0.14); border: 1px solid rgba(21, 150, 106, 0.35); color: #D1FAE5; font-size: 0.85rem; line-height: 1.5; display: flex; gap: 0.65rem; align-items: flex-start;">
+        <span style="color: #34D399; flex-shrink: 0; margin-top: 0.1rem;">${renderIcon('check-circle', { size: 17 })}</span>
+        <span>Your listing fee is waived by a promotion until ${escapeHtml(promoEndDate)}. Your products are visible to buyers for free.</span>
+      </div>
+      ` : `
+      <div style="margin: 0.75rem 0.75rem 1rem 0.75rem; padding: 0.9rem 0.95rem; border-radius: 10px; background: rgba(217, 164, 65, 0.14); border: 1px solid rgba(217, 164, 65, 0.35); color: #FEF3C7; font-size: 0.85rem; line-height: 1.5; display: flex; gap: 0.65rem; align-items: flex-start;">
+        <span style="color: #FBBF24; flex-shrink: 0; margin-top: 0.1rem;">${renderIcon('credit-card', { size: 17 })}</span>
+        <span>Standard Vendor Subscription: ₦${Number(vendorPromoPolicy.monthlyFeeNgn ?? 1000).toLocaleString()}/month (or ₦${Number(vendorPromoPolicy.annualFeeNgn ?? 8400).toLocaleString()}/year).</span>
+      </div>
+      `}
+      <div class="mx-nav-group">
+        ${VENDOR_NAVIGATION_ITEMS.map(item => {
+          const isActive = item.id === activeId || (item.id === 'vendor_inputs' && (activeId === 'vendor_workspace' || activeId === 'vendors' || activeId === 'vendor_dashboard'));
+          const badge = item.badge !== undefined ? `<span class="mx-nav-badge">${item.badge}</span>` : '';
+          return `
+            <a href="${item.url}" class="mx-nav-item${isActive ? ' active' : ''}" id="nav_${item.id}" data-vendor-nav="${item.id}">
+              ${renderIcon(item.icon, { size: 19 })}
+              <span>${item.label}</span>
+              ${badge}
+            </a>
+          `;
+        }).join('')}
+      </div>
+    `;
+  } else {
+    navGroupsMarkup = MADOX_NAVIGATION_GROUPS.map(grp => {
+        const visibleItems = grp.items.filter(item => {
+          if (isSuperAdmin) return true;
+          if (item.allowedRoles && item.allowedRoles.length > 0) {
+            return navEvalRoles.some(r => item.allowedRoles!.includes(r));
+          }
+          if (!item.permissions || item.permissions.length === 0) return true;
 
-  // Breadcrumbs
+          return item.permissions.some(requiredPerm => {
+            return navEvalRoles.some(roleCode => {
+              const roleDef = ROLE_REGISTRY[roleCode as RoleCode];
+              if (!roleDef) return false;
+              return roleDef.defaultPermissions.some(p => p.permission === requiredPerm);
+            });
+          });
+        });
+
+        if (visibleItems.length === 0) return '';
+
+        return `
+          <div class="mx-nav-group">
+            <div class="mx-nav-group-title">${grp.title}</div>
+            ${visibleItems.map(item => {
+              const isActive = item.id === activeId;
+              const badge = item.badge !== undefined ? `<span class="mx-nav-badge">${item.badge}</span>` : '';
+              return `
+                <a href="${item.url}" class="mx-nav-item${isActive ? ' active' : ''}" id="nav_${item.id}">
+                  ${renderIcon(item.icon, { size: 18 })}
+                  <span>${item.label}</span>
+                  ${badge}
+                </a>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }).join('');
+  }
+
+  // Breadcrumbs (supports both BreadcrumbItem[] and string[])
   let breadcrumbMarkup = '';
   if (props.breadcrumbs && props.breadcrumbs.length > 0) {
     breadcrumbMarkup = `
       <nav class="mx-breadcrumbs" aria-label="Breadcrumb">
         <a href="/">Home</a>
-        ${props.breadcrumbs.map(bc => `
-          <span>/</span>
-          ${bc.url ? `<a href="${bc.url}">${bc.label}</a>` : `<span aria-current="page">${bc.label}</span>`}
-        `).join('')}
+        ${props.breadcrumbs.map(bc => {
+          if (typeof bc === 'string') {
+            return `<span>/</span><span aria-current="page">${escapeHtml(bc)}</span>`;
+          }
+          return `
+            <span>/</span>
+            ${bc.url ? `<a href="${bc.url}">${escapeHtml(bc.label)}</a>` : `<span aria-current="page">${escapeHtml(bc.label)}</span>`}
+          `;
+        }).join('')}
       </nav>
     `;
   }
+
+  const pageDescription = props.description || props.subtitle;
+  const pageContent = props.content ?? props.contentHtml ?? '';
 
   // Page Header
   const pageHeaderMarkup = `
@@ -155,7 +418,7 @@ export function renderAppShell(props: AppShellProps): string {
       <div>
         ${breadcrumbMarkup}
         <h1 class="mx-page-title">${props.title}</h1>
-        ${props.description ? `<p class="mx-page-description">${props.description}</p>` : ''}
+        ${pageDescription ? `<p class="mx-page-description">${pageDescription}</p>` : ''}
       </div>
       ${props.actions ? `<div class="mx-page-actions" style="display: flex; gap: 0.75rem;">${props.actions}</div>` : ''}
     </header>
@@ -166,19 +429,88 @@ export function renderAppShell(props: AppShellProps): string {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#143d2b">
+  <meta name="theme-color" content="#123C32">
   <title>${props.title} | Madox Agricultural Infrastructure</title>
   <style>
     ${getMadoxThemeCss()}
+    .mx-search-dropdown {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      right: 0;
+      min-width: 420px;
+      max-height: 460px;
+      overflow-y: auto;
+      background: #ffffff;
+      border: 1px solid var(--mx-border, #e2e8f0);
+      border-radius: 10px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+      z-index: 9999;
+      display: none;
+      padding: 8px;
+    }
+    .mx-search-dropdown.open {
+      display: block;
+    }
+    .mx-search-dropdown-section {
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #64748b;
+      padding: 6px 10px 4px 10px;
+    }
+    .mx-search-suggestion-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      text-decoration: none;
+      color: #0f172a;
+      transition: background 0.12s ease;
+    }
+    .mx-search-suggestion-item:hover,
+    .mx-search-suggestion-item.active {
+      background: #f1f5f9;
+    }
   </style>
+  <script>
+    (function() {
+      try {
+        var savedTheme = localStorage.getItem('madox_theme');
+        if (savedTheme === 'dark') {
+          document.documentElement.setAttribute('data-theme', 'dark');
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
   <div class="mx-shell">
+    <div class="mx-sidebar-backdrop" id="mxSidebarBackdrop" onclick="toggleSidebar()" aria-hidden="true"></div>
+
     <!-- Desktop & Mobile Sidebar -->
     <aside class="mx-sidebar" id="mxSidebar" aria-label="Main Navigation">
-      <div class="mx-sidebar-brand" style="display: flex; align-items: center; gap: 0.65rem;">
-        <img src="/assets/logo.png" alt="Madox Logo" style="height: 32px; width: auto; object-fit: contain; border-radius: 4px; background: #ffffff; padding: 2px;">
-        <div>MADOX <span>AGRI</span></div>
+      <div class="mx-sidebar-brand">
+        <div style="display: flex; align-items: center; gap: 0.75rem; width: 100%;">
+          <div style="width: 34px; height: 34px; border-radius: 8px; background: linear-gradient(135deg, #15966A 0%, #123C32 100%); display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,0.25); flex-shrink: 0;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/>
+              <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>
+            </svg>
+          </div>
+          <div style="line-height: 1.15;">
+            <div style="font-weight: 800; font-size: 1.05rem; letter-spacing: -0.01em; color: #FFFFFF;">
+              MADOX <span style="color: #D9A441; font-weight: 700;">AGRI</span>
+            </div>
+            <div style="font-size: 0.625rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: #98A2B3;">
+              Transaction Platform
+            </div>
+          </div>
+        </div>
       </div>
 
       <nav class="mx-sidebar-nav">
@@ -186,13 +518,13 @@ export function renderAppShell(props: AppShellProps): string {
       </nav>
 
       <div class="mx-sidebar-footer">
-        <div style="display: flex; align-items: center; gap: 0.5rem; overflow: hidden;">
-          <div class="mx-user-avatar" style="background-color: var(--mx-brand-accent); width: 28px; height: 28px; font-size: 0.7rem;">
+        <div style="display: flex; align-items: center; gap: 0.6rem; overflow: hidden;">
+          <div class="mx-user-avatar" style="background-color: var(--mx-brand-accent); width: 30px; height: 30px; font-size: 0.75rem; font-weight: 700;">
             ${userInitials}
           </div>
           <div style="line-height: 1.2; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">
-            <div style="font-weight: 700; color: #ffffff; font-size: 0.8125rem;">${user.fullName}</div>
-            <div style="font-size: 0.7rem; color: #94a3b8;">${user.activeRole || 'FARMER'}</div>
+            <div style="font-weight: 700; color: #ffffff; font-size: 0.8125rem;">${displayName}</div>
+            <div style="font-size: 0.6875rem; color: #98A2B3; font-weight: 500; text-transform: uppercase;">${isPersonalSidebar ? 'Personal Account' : (isOrganizationSidebar ? 'Organization' : (isVendorSidebar ? 'Vendor' : activeRoleLabel))}</div>
           </div>
         </div>
         <button type="button" onclick="handleLogout()" class="mx-btn mx-btn-ghost mx-btn-icon-only" aria-label="Sign out" style="color: #cbd5e1;">
@@ -207,22 +539,117 @@ export function renderAppShell(props: AppShellProps): string {
       <header class="mx-topbar" role="banner">
         <div style="display: flex; align-items: center; gap: 1rem;">
           <button type="button" class="mx-mobile-toggle" onclick="toggleSidebar()" aria-label="Open navigation menu">
-            ${renderIcon('menu', { size: 24 })}
+            ${renderIcon('menu', { size: 22 })}
           </button>
-          <div class="mx-topbar-search">
-            <span class="mx-topbar-search-icon">${renderIcon('search', { size: 16 })}</span>
-            <input type="search" class="mx-input" placeholder="Search farmers, lots, waybills, weigh tickets..." aria-label="Global search">
+          <div class="mx-topbar-search" style="position: relative;">
+            <form action="/search" method="GET" id="mxTopbarSearchForm" style="display:flex; align-items:center; width:100%; margin:0;">
+              <span class="mx-topbar-search-icon">${renderIcon('search', { size: 16 })}</span>
+              <input type="search" id="mxGlobalSearchInput" name="q" class="mx-input"
+                     placeholder="Global Search &amp; Discovery"
+                     aria-label="Global Search &amp; Discovery" autocomplete="off">
+              <kbd class="mx-search-shortcut">⌘K</kbd>
+            </form>
+            <div id="mxGlobalSearchDropdown" class="mx-search-dropdown" role="listbox" aria-label="Global search suggestions"></div>
           </div>
         </div>
 
-        <div class="mx-topbar-actions">
-          <a href="/dashboard" class="mx-btn mx-btn-ghost mx-btn-sm" title="Active Role">
-            <span class="mx-badge mx-badge-primary">${user.activeRole || 'FARMER'}</span>
+        <div class="mx-topbar-actions" style="display: flex; align-items: center; gap: 1.35rem;">
+          <!-- 1. Notification Bell with Popover -->
+          <div class="mx-notif-popover-wrapper" style="position: relative; display: inline-flex; align-items: center;">
+            <button type="button" id="topbar-notif-btn" onclick="toggleNotificationPopover(event)" title="Notifications" aria-label="Notifications" style="position: relative; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: none; padding: 0; color: #5C2E2E; cursor: pointer;">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+              </svg>
+              <span id="topbarNotifBadge" style="position: absolute; top: -6px; right: -7px; background: #DC2626; color: #ffffff; font-size: 0.65rem; font-weight: 700; width: 17px; height: 17px; border-radius: 50%; display: flex; align-items: center; justify-content: center; line-height: 1;">1</span>
+            </button>
+
+            <!-- Notifications Dropdown Popover matching user screenshot -->
+            <div id="madoxNotificationPopover" class="mx-notif-popover" style="display: none; position: absolute; right: -120px; top: calc(100% + 14px); width: 380px; max-width: 92vw; background: #FAF7F2; border: 1px solid #EAE5DC; border-radius: 12px; box-shadow: 0 12px 36px rgba(0,0,0,0.14); z-index: 10001; overflow: hidden; font-family: var(--mx-font-sans, inherit);">
+              <!-- Popover Header -->
+              <div class="mx-notif-popover-header" style="display: flex; align-items: center; justify-content: space-between; padding: 0.85rem 1.15rem; border-bottom: 1px solid #EAE5DC; background: #FAF7F2;">
+                <span class="mx-notif-popover-title" style="font-size: 1.05rem; font-weight: 700; color: #4A2E2B; letter-spacing: -0.01em;">Notifications</span>
+                <button type="button" id="markAllReadBtn" onclick="markAllNotificationsRead(event)" class="mx-btn-mark-read" style="background: #C6F6D5; border: none; border-radius: 8px; padding: 0.35rem 0.75rem; display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; font-weight: 600; color: #065F46; cursor: pointer; transition: all 0.15s ease;">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#065F46" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="20 6 9 17 4 12"/>
+                  </svg>
+                  <span>Mark all read</span>
+                </button>
+              </div>
+
+              <!-- Notification Items List -->
+              <div id="madoxNotificationList" style="max-height: 380px; overflow-y: auto; background: #FAF7F2;">
+                <!-- Initial rendered item matching exact reference screenshot -->
+                <div class="mx-notif-item" onclick="handleNotificationClick(event, 'notif_default', '/marketplace')" style="display: flex; align-items: flex-start; gap: 0.85rem; padding: 1rem 1.15rem; border-bottom: 1px solid rgba(0,0,0,0.05); cursor: pointer; transition: background 0.15s ease; position: relative;">
+                  <div style="width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(92, 46, 46, 0.08); color: #5C2E2E; flex-shrink: 0; margin-top: 2px;">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="12" cy="12" r="10"/>
+                      <line x1="12" y1="16" x2="12" y2="12"/>
+                      <line x1="12" y1="8" x2="12.01" y2="8"/>
+                    </svg>
+                  </div>
+                  <div style="flex: 1; min-width: 0; line-height: 1.35;">
+                    <div class="mx-notif-item-title" style="font-size: 0.96rem; font-weight: 600; color: #3A2323; margin-bottom: 0.2rem; word-break: break-word;">Share on Facebook and Instagram</div>
+                    <div class="mx-notif-item-body" style="font-size: 0.84rem; color: #796565; word-break: break-word;">You can share your product listings on Farmzy with your Friends on Facebook...</div>
+                    <div class="mx-notif-item-time" style="font-size: 0.76rem; color: #9E8C8C; margin-top: 0.4rem;">1 day ago</div>
+                  </div>
+                  <span class="mx-notif-unread-dot" style="width: 8px; height: 8px; border-radius: 50%; background: #047857; flex-shrink: 0; margin-top: 6px;"></span>
+                </div>
+              </div>
+
+              <!-- Footer with link to full notification center -->
+              <div style="padding: 0.65rem 1.15rem; text-align: center; border-top: 1px solid #EAE5DC; background: #FAF7F2;">
+                <a href="/notifications" style="font-size: 0.82rem; font-weight: 600; color: #5C2E2E; text-decoration: none;">View All Notifications &rarr;</a>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. Language Selector (Globe icon) -->
+          <div class="mx-lang-dropdown-wrapper" style="position: relative; display: inline-flex; align-items: center;">
+            <button type="button" onclick="toggleLangDropdown(event)" title="Change Language" aria-label="Change Language" style="background: transparent; border: none; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: #5C2E2E; cursor: pointer; gap: 4px;">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"/>
+                <line x1="2" y1="12" x2="22" y2="12"/>
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+              </svg>
+              <span id="mxActiveLangLabel" style="font-size: 0.8rem; font-weight: 700; text-transform: uppercase;">EN</span>
+            </button>
+            <div id="madoxLangMenu" style="display: none; position: absolute; right: 0; top: calc(100% + 10px); background: #ffffff; border: 1px solid var(--mx-border); border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.12); width: 160px; z-index: 10000; padding: 4px;">
+              <a href="javascript:void(0)" onclick="selectAppLanguage('en')" style="display: flex; justify-content: space-between; padding: 0.5rem 0.75rem; color: #1e293b; text-decoration: none; font-size: 0.85rem; border-radius: 4px; font-weight: 600;"><span>English</span> <span style="color: #64748b; font-size: 0.75rem;">EN</span></a>
+              <a href="javascript:void(0)" onclick="selectAppLanguage('ha')" style="display: flex; justify-content: space-between; padding: 0.5rem 0.75rem; color: #1e293b; text-decoration: none; font-size: 0.85rem; border-radius: 4px; font-weight: 600;"><span>Hausa</span> <span style="color: #64748b; font-size: 0.75rem;">HA</span></a>
+              <a href="javascript:void(0)" onclick="selectAppLanguage('yo')" style="display: flex; justify-content: space-between; padding: 0.5rem 0.75rem; color: #1e293b; text-decoration: none; font-size: 0.85rem; border-radius: 4px; font-weight: 600;"><span>Yorùbá</span> <span style="color: #64748b; font-size: 0.75rem;">YO</span></a>
+              <a href="javascript:void(0)" onclick="selectAppLanguage('ig')" style="display: flex; justify-content: space-between; padding: 0.5rem 0.75rem; color: #1e293b; text-decoration: none; font-size: 0.85rem; border-radius: 4px; font-weight: 600;"><span>Igbo</span> <span style="color: #64748b; font-size: 0.75rem;">IG</span></a>
+            </div>
+          </div>
+
+          <!-- 3. Dark Mode Toggle Pill -->
+          <button type="button" id="themeToggleBtn" onclick="toggleAppTheme()" title="Switch to dark mode" aria-label="Switch to dark mode" style="background: #C6F6D5; border: none; border-radius: 8px; padding: 0.35rem 0.85rem; display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.92rem; font-weight: 600; color: #065F46; cursor: pointer; transition: all 0.15s ease;">
+            <span id="themeToggleIcon" style="display: inline-flex; align-items: center;">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#065F46" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+              </svg>
+            </span>
+            <span id="themeToggleText">Dark</span>
+          </button>
+
+          <!-- 4. Help Link -->
+          <a href="/support" title="Help" aria-label="Help" style="display: inline-flex; align-items: center; gap: 0.4rem; text-decoration: none; color: #5C2E2E; font-size: 0.92rem; font-weight: 500;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"/>
+              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
+              <line x1="12" y1="17" x2="12.01" y2="17"/>
+            </svg>
+            <span>Help</span>
           </a>
 
-          <a href="/profile" class="mx-user-pill" title="View Profile">
-            <div class="mx-user-avatar">${userInitials}</div>
-            <span style="font-weight: 600; font-size: 0.875rem;">${user.fullName}</span>
+          <!-- 5. Profile Link -->
+          <a href="/profile" title="Profile" aria-label="Profile" style="display: inline-flex; align-items: center; gap: 0.4rem; text-decoration: none; color: #5C2E2E; font-size: 0.92rem; font-weight: 500;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"/>
+              <circle cx="12" cy="10" r="3"/>
+              <path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/>
+            </svg>
+            <span>Profile</span>
           </a>
         </div>
       </header>
@@ -230,7 +657,7 @@ export function renderAppShell(props: AppShellProps): string {
       <!-- Main Content Canvas -->
       <main class="mx-content-body" id="main-content" role="main">
         ${pageHeaderMarkup}
-        ${props.content}
+        ${pageContent}
       </main>
     </div>
   </div>
@@ -239,8 +666,134 @@ export function renderAppShell(props: AppShellProps): string {
   <script>
     function toggleSidebar() {
       const sb = document.getElementById('mxSidebar');
+      const bd = document.getElementById('mxSidebarBackdrop');
       if (sb) sb.classList.toggle('open');
+      if (bd) bd.classList.toggle('open');
     }
+
+    (function initGlobalSearchAutocomplete() {
+      const input = document.getElementById('mxGlobalSearchInput');
+      const dropdown = document.getElementById('mxGlobalSearchDropdown');
+      if (!input || !dropdown) return;
+
+      let debounceTimer = null;
+      let activeIndex = -1;
+
+      function escapeClientHtml(s) {
+        return String(s || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function renderSuggestions(data, query) {
+        const items = (data && data.suggestions) || [];
+        const quick = (data && data.quickDestinations) || [];
+        let html = '';
+
+        if (items.length > 0) {
+          html += '<div class="mx-search-dropdown-section">' + (query ? 'Matching Authorized Records' : 'Recent Searches') + '</div>';
+          items.forEach(function(item) {
+            html += '<a class="mx-search-suggestion-item" href="' + escapeClientHtml(item.destinationUrl) + '">' +
+              '<div style="overflow:hidden;">' +
+                '<div style="font-size:0.82rem; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + escapeClientHtml(item.title) + '</div>' +
+                '<div style="font-size:0.72rem; color:#64748b; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + escapeClientHtml(item.subtitle) + '</div>' +
+              '</div>' +
+              '<span style="font-size:0.68rem; font-weight:600; padding:2px 6px; border-radius:4px; background:#f1f5f9; color:#123C32; white-space:nowrap;">' +
+                escapeClientHtml(item.referenceCode || item.categoryLabel) +
+              '</span>' +
+            '</a>';
+          });
+        }
+
+        if (quick.length > 0) {
+          html += '<div class="mx-search-dropdown-section">Quick Navigation Workspaces</div>';
+          quick.slice(0, 4).forEach(function(nav) {
+            html += '<a class="mx-search-suggestion-item" href="' + escapeClientHtml(nav.url) + '">' +
+              '<div>' +
+                '<div style="font-size:0.8rem; font-weight:600;">' + escapeClientHtml(nav.label) + '</div>' +
+                '<div style="font-size:0.7rem; color:#64748b;">' + escapeClientHtml(nav.groupTitle) + '</div>' +
+              '</div>' +
+              '<span style="font-size:0.7rem; color:#15966A;">Go &rarr;</span>' +
+            '</a>';
+          });
+        }
+
+        if (query) {
+          html += '<div style="border-top:1px solid #e2e8f0; margin-top:6px; padding-top:6px;">' +
+            '<a class="mx-search-suggestion-item" href="/search?q=' + encodeURIComponent(query) + '" style="color:#123C32; font-weight:600; font-size:0.8rem;">' +
+              '<span>View all search results for "' + escapeClientHtml(query) + '"</span>' +
+              '<span>&rarr;</span>' +
+            '</a>' +
+          '</div>';
+        }
+
+        if (!html) {
+          html = '<div style="padding:12px; font-size:0.8rem; color:#64748b; text-align:center;">Type to search farmers, lots, orders, tickets, or documents...</div>';
+        }
+
+        dropdown.innerHTML = html;
+        dropdown.classList.add('open');
+        activeIndex = -1;
+      }
+
+      function fetchSuggestions(q) {
+        fetch('/api/v1/search/suggestions?q=' + encodeURIComponent(q || ''))
+          .then(function(r) { return r.ok ? r.json() : null; })
+          .then(function(data) {
+            if (data) renderSuggestions(data, q);
+          })
+          .catch(function() {});
+      }
+
+      input.addEventListener('focus', function() {
+        fetchSuggestions(input.value.trim());
+      });
+
+      input.addEventListener('input', function() {
+        clearTimeout(debounceTimer);
+        const val = input.value.trim();
+        debounceTimer = setTimeout(function() {
+          fetchSuggestions(val);
+        }, 180);
+      });
+
+      input.addEventListener('keydown', function(e) {
+        const links = dropdown.querySelectorAll('.mx-search-suggestion-item');
+        if (e.key === 'Escape') {
+          dropdown.classList.remove('open');
+          activeIndex = -1;
+          return;
+        }
+        if (e.key === 'ArrowDown' && links.length > 0) {
+          e.preventDefault();
+          activeIndex = (activeIndex + 1) % links.length;
+          links.forEach(function(el, idx) { el.classList.toggle('active', idx === activeIndex); });
+        } else if (e.key === 'ArrowUp' && links.length > 0) {
+          e.preventDefault();
+          activeIndex = (activeIndex - 1 + links.length) % links.length;
+          links.forEach(function(el, idx) { el.classList.toggle('active', idx === activeIndex); });
+        } else if (e.key === 'Enter' && activeIndex >= 0 && links[activeIndex]) {
+          e.preventDefault();
+          window.location.href = links[activeIndex].getAttribute('href');
+        }
+      });
+
+      document.addEventListener('click', function(e) {
+        if (!input.contains(e.target) && !dropdown.contains(e.target)) {
+          dropdown.classList.remove('open');
+        }
+      });
+    })();
+
+    document.addEventListener('keydown', function(e) {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault();
+        const search = document.getElementById('mxGlobalSearchInput') || document.querySelector('.mx-topbar-search input');
+        if (search) search.focus();
+      }
+    });
 
     function togglePasswordVisibility(inputId) {
       const input = document.getElementById(inputId);
@@ -276,11 +829,246 @@ export function renderAppShell(props: AppShellProps): string {
       if (el) el.classList.add('open');
     }
 
-    function handleLogout() {
-      localStorage.removeItem('matip_token');
-      window.location.href = '/login';
+    async function handleLogout() {
+      const token = localStorage.getItem('matip_token');
+      try {
+        localStorage.removeItem('matip_token');
+        sessionStorage.clear();
+        document.cookie = 'matip_session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0;';
+        document.cookie = 'matip_token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0;';
+        await fetch('/api/v1/auth/logout', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+          },
+          body: JSON.stringify({ token: token || '' }),
+          credentials: 'same-origin'
+        });
+      } catch (err) {
+        console.warn('Logout notice:', err);
+      } finally {
+        window.location.replace('/login?loggedOut=' + Date.now());
+      }
     }
+
+    function toggleLangDropdown(e) {
+      if (e) e.stopPropagation();
+      const m = document.getElementById('madoxLangMenu');
+      if (m) m.style.display = m.style.display === 'none' ? 'block' : 'none';
+      const popover = document.getElementById('madoxNotificationPopover');
+      if (popover) popover.style.display = 'none';
+    }
+
+    function selectAppLanguage(langCode) {
+      const m = document.getElementById('madoxLangMenu');
+      if (m) m.style.display = 'none';
+      if (window.MadoxI18n && typeof window.MadoxI18n.setLanguage === 'function') {
+        window.MadoxI18n.setLanguage(langCode, false);
+      } else {
+        try { localStorage.setItem('madox_lang', langCode); } catch(e) {}
+        document.cookie = 'madox_lang=' + langCode + '; path=/; max-age=31536000; SameSite=Lax';
+      }
+      const lbl = document.getElementById('mxActiveLangLabel');
+      if (lbl) lbl.textContent = langCode.toUpperCase();
+    }
+
+    document.addEventListener('click', function(e) {
+      const m = document.getElementById('madoxLangMenu');
+      if (m && !e.target.closest('.mx-lang-dropdown-wrapper')) m.style.display = 'none';
+      const p = document.getElementById('madoxNotificationPopover');
+      if (p && !e.target.closest('.mx-notif-popover-wrapper')) p.style.display = 'none';
+    });
+
+    function toggleNotificationPopover(e) {
+      if (e) e.stopPropagation();
+      const popover = document.getElementById('madoxNotificationPopover');
+      if (!popover) return;
+      const isOpen = popover.style.display === 'block';
+      const langMenu = document.getElementById('madoxLangMenu');
+      if (langMenu) langMenu.style.display = 'none';
+      popover.style.display = isOpen ? 'none' : 'block';
+      if (!isOpen) {
+        fetchNotifications();
+      }
+    }
+
+    function formatRelativeTime(isoString) {
+      if (!isoString) return '1 day ago';
+      const diffSec = Math.floor((Date.now() - new Date(isoString).getTime()) / 1000);
+      if (diffSec < 60) return 'Just now';
+      if (diffSec < 3600) return Math.floor(diffSec / 60) + ' min ago';
+      if (diffSec < 86400) {
+        const hours = Math.floor(diffSec / 3600);
+        return hours === 1 ? '1 hour ago' : hours + ' hours ago';
+      }
+      const days = Math.floor(diffSec / 86400);
+      return days === 1 ? '1 day ago' : days + ' days ago';
+    }
+
+    async function fetchNotifications() {
+      try {
+        const token = localStorage.getItem('matip_token');
+        const res = await fetch('/api/v1/notifications?limit=20', {
+          headers: token ? { 'Authorization': 'Bearer ' + token } : {},
+          credentials: 'same-origin'
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && data.success && Array.isArray(data.notifications)) {
+          const listEl = document.getElementById('madoxNotificationList');
+          const badgeEl = document.getElementById('topbarNotifBadge');
+          if (badgeEl) {
+            if (data.unreadCount > 0) {
+              badgeEl.textContent = data.unreadCount;
+              badgeEl.style.display = 'flex';
+            } else {
+              badgeEl.style.display = 'none';
+            }
+          }
+          if (listEl && data.notifications.length > 0) {
+            listEl.innerHTML = data.notifications.map(function(n) {
+              const relTime = formatRelativeTime(n.createdAt);
+              const unreadDot = !n.isRead ? '<span class="mx-notif-unread-dot" style="width: 8px; height: 8px; border-radius: 50%; background: #047857; flex-shrink: 0; margin-top: 6px;"></span>' : '';
+              const dest = n.destinationRoute || '/marketplace';
+              const notifId = encodeURIComponent(n.notificationId || '');
+              const destSafe = encodeURIComponent(dest);
+              return '<div class="mx-notif-item" data-notif-id="' + notifId + '" data-dest="' + destSafe + '" onclick="handleNotificationItemClick(event, this)" style="display: flex; align-items: flex-start; gap: 0.85rem; padding: 1rem 1.15rem; border-bottom: 1px solid rgba(0,0,0,0.05); cursor: pointer; transition: background 0.15s ease; position: relative;">' +
+                '<div style="width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(92, 46, 46, 0.08); color: #5C2E2E; flex-shrink: 0; margin-top: 2px;">' +
+                  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+                    '<circle cx="12" cy="12" r="10"/>' +
+                    '<line x1="12" y1="16" x2="12" y2="12"/>' +
+                    '<line x1="12" y1="8" x2="12.01" y2="8"/>' +
+                  '</svg>' +
+                '</div>' +
+                '<div style="flex: 1; min-width: 0; line-height: 1.35;">' +
+                  '<div class="mx-notif-item-title" style="font-size: 0.96rem; font-weight: 600; color: #3A2323; margin-bottom: 0.2rem; word-break: break-word;">' + (n.title || 'Platform Notification') + '</div>' +
+                  '<div class="mx-notif-item-body" style="font-size: 0.84rem; color: #796565; word-break: break-word;">' + (n.message || '') + '</div>' +
+                  '<div class="mx-notif-item-time" style="font-size: 0.76rem; color: #9E8C8C; margin-top: 0.4rem;">' + relTime + '</div>' +
+                '</div>' +
+                unreadDot +
+              '</div>';
+            }).join('');
+          }
+        }
+      } catch (err) {}
+    }
+
+    async function markAllNotificationsRead(e) {
+      if (e) e.stopPropagation();
+      const badgeEl = document.getElementById('topbarNotifBadge');
+      if (badgeEl) badgeEl.style.display = 'none';
+      const dots = document.querySelectorAll('.mx-notif-unread-dot');
+      dots.forEach(function(d) { d.remove(); });
+      try {
+        const token = localStorage.getItem('matip_token');
+        await fetch('/api/v1/notifications/read-all', {
+          method: 'POST',
+          headers: token ? { 'Authorization': 'Bearer ' + token } : {},
+          credentials: 'same-origin'
+        });
+      } catch (err) {}
+    }
+
+    function handleNotificationItemClick(e, el) {
+      if (e) e.stopPropagation();
+      const notifId = decodeURIComponent(el.getAttribute('data-notif-id') || '');
+      const dest = decodeURIComponent(el.getAttribute('data-dest') || '/marketplace');
+      handleNotificationClick(e, notifId, dest);
+    }
+
+    async function handleNotificationClick(e, notificationId, destRoute) {
+      if (e) e.stopPropagation();
+      const item = e.currentTarget;
+      if (item) {
+        const dot = item.querySelector('.mx-notif-unread-dot');
+        if (dot) dot.remove();
+      }
+      const badgeEl = document.getElementById('topbarNotifBadge');
+      if (badgeEl && badgeEl.style.display !== 'none') {
+        const cur = parseInt(badgeEl.textContent || '1', 10);
+        if (cur <= 1) {
+          badgeEl.style.display = 'none';
+        } else {
+          badgeEl.textContent = (cur - 1).toString();
+        }
+      }
+      if (notificationId && notificationId !== 'notif_default') {
+        try {
+          const token = localStorage.getItem('matip_token');
+          fetch('/api/v1/notifications/' + encodeURIComponent(notificationId) + '/read', {
+            method: 'POST',
+            headers: token ? { 'Authorization': 'Bearer ' + token } : {},
+            credentials: 'same-origin'
+          }).catch(function() {});
+        } catch (err) {}
+      }
+      if (destRoute && destRoute !== '#' && destRoute !== window.location.pathname) {
+        window.location.href = destRoute;
+      }
+    }
+
+    function applyAppTheme(theme) {
+      const root = document.documentElement;
+      const btn = document.getElementById('themeToggleBtn');
+      const icon = document.getElementById('themeToggleIcon');
+      const text = document.getElementById('themeToggleText');
+
+      if (theme === 'dark') {
+        root.setAttribute('data-theme', 'dark');
+        root.classList.add('dark');
+        try { localStorage.setItem('madox_theme', 'dark'); } catch (e) {}
+        if (btn) {
+          btn.title = 'Switch to light mode';
+          btn.setAttribute('aria-label', 'Switch to light mode');
+          btn.style.background = '#334155';
+          btn.style.color = '#F8FAFC';
+        }
+        if (icon) {
+          icon.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F8FAFC" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
+        }
+        if (text) text.textContent = 'Light';
+      } else {
+        root.removeAttribute('data-theme');
+        root.classList.remove('dark');
+        try { localStorage.setItem('madox_theme', 'light'); } catch (e) {}
+        if (btn) {
+          btn.title = 'Switch to dark mode';
+          btn.setAttribute('aria-label', 'Switch to dark mode');
+          btn.style.background = '#C6F6D5';
+          btn.style.color = '#065F46';
+        }
+        if (icon) {
+          icon.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#065F46" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
+        }
+        if (text) text.textContent = 'Dark';
+      }
+    }
+
+    function toggleAppTheme() {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark' || document.documentElement.classList.contains('dark');
+      applyAppTheme(isDark ? 'light' : 'dark');
+    }
+
+    // Export essential handlers to window
+    window.toggleAppTheme = toggleAppTheme;
+    window.applyAppTheme = applyAppTheme;
+    window.toggleLangDropdown = toggleLangDropdown;
+    window.selectAppLanguage = selectAppLanguage;
+    window.handleLogout = handleLogout;
+    window.handleNotificationItemClick = handleNotificationItemClick;
+
+    try {
+      if (localStorage.getItem('madox_theme') === 'dark') {
+        applyAppTheme('dark');
+      }
+      const savedLang = (localStorage.getItem('madox_lang') || 'en').toUpperCase();
+      const langLbl = document.getElementById('mxActiveLangLabel');
+      if (langLbl) langLbl.textContent = savedLang;
+    } catch (e) {}
   </script>
+  ${getMadoxI18nScript()}
 </body>
 </html>`;
 }
+

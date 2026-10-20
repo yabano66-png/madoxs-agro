@@ -16,7 +16,8 @@ import { renderButton } from './buttons.ts';
 
 export interface TableColumn<T = Record<string, unknown>> {
   key: string;
-  header: string;
+  header?: string;
+  label?: string;
   align?: 'left' | 'center' | 'right';
   width?: string;
   render?: (row: T, index: number) => string;
@@ -38,8 +39,48 @@ export interface TableProps<T = Record<string, unknown>> {
   };
 }
 
-export function renderTable<T = Record<string, unknown>>(props: TableProps<T>): string {
-  if (props.data.length === 0) {
+export interface MatrixTableProps {
+  headers: string[];
+  rows: (string | number)[][];
+  emptyTitle?: string;
+  emptyMessage?: string;
+}
+
+export function renderTable<T = Record<string, unknown>>(props: TableProps<T> | MatrixTableProps | any): string {
+  // Support direct matrix format (headers + rows)
+  if (props.headers && props.rows) {
+    if (props.rows.length === 0) {
+      return `
+        <div class="mx-table-wrapper">
+          <div class="mx-empty-state">
+            <div class="mx-empty-icon">${renderIcon('file-text', { size: 40 })}</div>
+            <div class="mx-empty-title">${props.emptyTitle || 'No Records Available'}</div>
+            <p>${props.emptyMessage || 'There are no items recorded in this section yet.'}</p>
+          </div>
+        </div>
+      `;
+    }
+    return `
+      <div class="mx-table-wrapper">
+        <table class="mx-table">
+          <thead>
+            <tr>
+              ${props.headers.map((h: string) => `<th>${h}</th>`).join('')}
+            </tr>
+          </thead>
+          <tbody>
+            ${props.rows.map((row: (string | number)[]) => `
+              <tr>
+                ${row.map(cell => `<td>${cell}</td>`).join('')}
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  if (!props.data || props.data.length === 0) {
     const actionBtn = props.emptyActionLabel && props.emptyActionUrl ? `
       <div style="margin-top: 1rem;">
         ${renderButton({
@@ -69,7 +110,7 @@ export function renderTable<T = Record<string, unknown>>(props: TableProps<T>): 
         ${props.columns.map(col => {
           const alignCls = col.align === 'right' ? ' class="mx-table-num"' : (col.align === 'center' ? ' style="text-align: center;"' : '');
           const widthStyle = col.width ? ` style="width: ${col.width};"` : '';
-          return `<th${alignCls}${widthStyle}>${col.header}</th>`;
+          return `<th${alignCls}${widthStyle}>${col.header || col.label || col.key}</th>`;
         }).join('')}
       </tr>
     </thead>

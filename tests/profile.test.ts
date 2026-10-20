@@ -32,12 +32,18 @@ describe('MATIP User Profile & Security (Section 7)', () => {
     if (otp) authService.verifyOtp(userId, otp.code);
 
     // Register a farm under this party
+    // Get automatically created participant
+    const participant = repo.getAllParticipants().find(p => p.partyId === partyId);
+    if (!participant) throw new Error('Participant not auto-created');
+
     const farm: Farm = {
       farmId: 'frm_kabir_01',
-      ownerPartyId: partyId,
+      participantId: participant.participantId,
       farmName: 'Sanusi Rice Fields',
+      country: 'Nigeria',
       stateProvince: 'Kano',
       lgaDistrict: 'Dambatta',
+      operationalRelationship: 'OWNER',
       boundaryCoordinates: [
         { lat: 12.431, lon: 8.512 },
         { lat: 12.435, lon: 8.512 },
@@ -45,7 +51,10 @@ describe('MATIP User Profile & Security (Section 7)', () => {
         { lat: 12.431, lon: 8.518 }
       ],
       calculatedAreaHa: 5.2,
-      createdAt: new Date().toISOString()
+      status: 'ACTIVE',
+      verificationStatus: 'UNVERIFIED',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
     };
     repo.saveFarm(farm);
   });
