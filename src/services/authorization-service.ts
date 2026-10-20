@@ -495,7 +495,12 @@ export const ROLE_REGISTRY: Record<RoleCode, RoleDefinition> = {
       { permission: 'notifications.read', defaultScope: 'SELF' },
       { permission: 'notifications.update', defaultScope: 'SELF' },
       { permission: 'search.read', defaultScope: 'SELF' },
-      { permission: 'marketplace_listings.read', defaultScope: 'GLOBAL' }
+      { permission: 'marketplace_listings.read', defaultScope: 'GLOBAL' },
+      { permission: 'marketplace_listings.create', defaultScope: 'SELF' },
+      { permission: 'marketplace_listings.manage', defaultScope: 'SELF' },
+      { permission: 'orders.read', defaultScope: 'SELF' },
+      { permission: 'orders.create', defaultScope: 'SELF' },
+      { permission: 'orders.update', defaultScope: 'SELF' }
     ]
   },
   AGGREGATOR: {

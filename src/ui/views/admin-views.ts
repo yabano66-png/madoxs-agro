@@ -24,10 +24,10 @@ export function renderAdminUsersPage(usersData: any, userContext: any): string {
         ${renderBadge({ label: u.status, tone: u.status === 'ACTIVE' ? 'success' : 'warning' })}
       </td>
       <td style="padding: 1rem; border-bottom: 1px solid var(--mx-border); text-align: right; display: flex; gap: 0.4rem; justify-content: flex-end; flex-wrap: wrap;">
-        <button type="button" class="mx-btn mx-btn-sm mx-btn-outline" onclick="manageRoles('${u.userId}', '${u.roles.join(',')}', '${(u.name || '').replace(/'/g, "\\'")}')">
+        <button type="button" class="mx-btn mx-btn-sm mx-btn-outline" data-user-id="${u.userId}" data-user-name="${escapeHtml(u.name || '')}" data-user-roles="${escapeHtml(u.roles.join(','))}" onclick="openRolesModalFromButton(this)">
           Manage Roles
         </button>
-        <button type="button" class="mx-btn mx-btn-sm ${u.staffAssignment ? 'mx-btn-secondary' : 'mx-btn-primary'}" onclick="manageStaff('${u.userId}', '${(u.name || '').replace(/'/g, "\\'")}', '${u.staffAssignment?.role || ''}', '${u.staffAssignment?.status || ''}', '${u.staffAssignment?.stationOrRegion || ''}', '${u.staffAssignment?.department || ''}')">
+        <button type="button" class="mx-btn mx-btn-sm ${u.staffAssignment ? 'mx-btn-secondary' : 'mx-btn-primary'}" data-user-id="${u.userId}" data-user-name="${escapeHtml(u.name || '')}" data-staff-role="${escapeHtml(u.staffAssignment?.role || '')}" data-staff-status="${escapeHtml(u.staffAssignment?.status || '')}" data-staff-station="${escapeHtml(u.staffAssignment?.stationOrRegion || '')}" data-staff-dept="${escapeHtml(u.staffAssignment?.department || '')}" onclick="openStaffModalFromButton(this)">
           ${u.staffAssignment ? 'Staff Role' : '+ Assign Staff'}
         </button>
       </td>
@@ -197,6 +197,23 @@ export function renderAdminUsersPage(usersData: any, userContext: any): string {
         window.location.href = '/admin/users?q=' + encodeURIComponent(query);
       }
 
+      function openStaffModalFromButton(btn) {
+        var userId = btn.getAttribute('data-user-id');
+        var userName = btn.getAttribute('data-user-name');
+        var currentRole = btn.getAttribute('data-staff-role');
+        var currentStatus = btn.getAttribute('data-staff-status');
+        var station = btn.getAttribute('data-staff-station');
+        var department = btn.getAttribute('data-staff-dept');
+        manageStaff(userId, userName, currentRole, currentStatus, station, department);
+      }
+
+      function openRolesModalFromButton(btn) {
+        var userId = btn.getAttribute('data-user-id');
+        var userName = btn.getAttribute('data-user-name');
+        var currentRoles = btn.getAttribute('data-user-roles');
+        manageRoles(userId, currentRoles, userName);
+      }
+
       function manageStaff(userId, userName, currentRole, currentStatus, station, department) {
         document.getElementById('staffTargetUserId').value = userId;
         document.getElementById('staffTargetUserName').textContent = userName || userId;
@@ -253,10 +270,15 @@ export function renderAdminUsersPage(usersData: any, userContext: any): string {
         if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
 
         try {
+          var token = localStorage.getItem('matip_token');
           var res = await fetch('/api/v1/admin/staff/assign', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId: userId, role: role, stationOrRegion: station, department: department })
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+            },
+            body: JSON.stringify({ userId: userId, role: role, stationOrRegion: station, department: department }),
+            credentials: 'same-origin'
           });
           var data = await res.json();
           if (!res.ok) throw new Error(data.error || 'Failed to assign role');
@@ -285,10 +307,15 @@ export function renderAdminUsersPage(usersData: any, userContext: any): string {
         msgEl.textContent = 'Updating staff status to ' + newStatus + '...';
 
         try {
+          var token = localStorage.getItem('matip_token');
           var res = await fetch('/api/v1/admin/staff/toggle-status', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId: userId, status: newStatus })
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+            },
+            body: JSON.stringify({ userId: userId, status: newStatus }),
+            credentials: 'same-origin'
           });
           var data = await res.json();
           if (!res.ok) throw new Error(data.error || 'Failed to update status');
@@ -315,10 +342,15 @@ export function renderAdminUsersPage(usersData: any, userContext: any): string {
         msgEl.textContent = 'Removing staff assignment...';
 
         try {
+          var token = localStorage.getItem('matip_token');
           var res = await fetch('/api/v1/admin/staff/remove', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId: userId })
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+            },
+            body: JSON.stringify({ userId: userId }),
+            credentials: 'same-origin'
           });
           var data = await res.json();
           if (!res.ok) throw new Error(data.error || 'Failed to remove role');
@@ -372,10 +404,15 @@ export function renderAdminUsersPage(usersData: any, userContext: any): string {
         if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
 
         try {
+          var token = localStorage.getItem('matip_token');
           var res = await fetch('/api/v1/admin/users/' + userId + '/roles', {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ roles: roles })
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+            },
+            body: JSON.stringify({ roles: roles }),
+            credentials: 'same-origin'
           });
           var data = await res.json();
           if (!res.ok) throw new Error(data.error || 'Failed to update roles');
@@ -390,6 +427,17 @@ export function renderAdminUsersPage(usersData: any, userContext: any): string {
           if (btn) { btn.disabled = false; btn.textContent = 'Save Platform Roles'; }
         }
       }
+
+      window.openStaffModalFromButton = openStaffModalFromButton;
+      window.openRolesModalFromButton = openRolesModalFromButton;
+      window.manageStaff = manageStaff;
+      window.manageRoles = manageRoles;
+      window.closeStaffModal = closeStaffModal;
+      window.closeRolesModal = closeRolesModal;
+      window.submitStaffAssignment = submitStaffAssignment;
+      window.submitUserRoles = submitUserRoles;
+      window.toggleStaffStatus = toggleStaffStatus;
+      window.removeStaffAssignment = removeStaffAssignment;
 
       window.addEventListener('keydown', function(e) {
         if (e.key === 'Escape') {

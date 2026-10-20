@@ -628,7 +628,7 @@ export function renderAppShell(
           </button>
 
           <!-- 4. Help Link -->
-          <a href="javascript:void(0)" onclick="openNeedHelpModal()" title="Help / Raise Complaint" aria-label="Help" style="display: inline-flex; align-items: center; gap: 0.4rem; text-decoration: none; color: #5C2E2E; font-size: 0.92rem; font-weight: 500; cursor: pointer;">
+          <a href="/support" title="Help Desk &amp; Customer Care" aria-label="Help" style="display: inline-flex; align-items: center; gap: 0.4rem; text-decoration: none; color: #5C2E2E; font-size: 0.92rem; font-weight: 500;">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="10"/>
               <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
@@ -1211,7 +1211,7 @@ export function renderAppShell(
       const modal = document.getElementById('needHelpModal');
       if (modal) {
         modal.style.display = 'flex';
-        const subjInput = document.getElementById('helpTicketSubject');
+        const subjInput = document.getElementById('nhSubject') || document.getElementById('helpTicketSubject');
         if (subjInput) subjInput.focus();
       }
     }
@@ -1219,18 +1219,18 @@ export function renderAppShell(
     function closeNeedHelpModal() {
       const modal = document.getElementById('needHelpModal');
       if (modal) modal.style.display = 'none';
-      const alertEl = document.getElementById('helpTicketAlert');
+      const alertEl = document.getElementById('needHelpStatusMsg') || document.getElementById('helpTicketAlert');
       if (alertEl) alertEl.style.display = 'none';
     }
 
     async function submitNeedHelpComplaint(e) {
       if (e) e.preventDefault();
-      const alertEl = document.getElementById('helpTicketAlert');
-      const submitBtn = document.getElementById('helpTicketSubmitBtn');
-      const category = (document.getElementById('helpTicketCategory') || {}).value || 'GENERAL';
-      const subject = (document.getElementById('helpTicketSubject') || {}).value || '';
-      const priority = (document.getElementById('helpTicketPriority') || {}).value || 'MEDIUM';
-      const message = (document.getElementById('helpTicketMessage') || {}).value || '';
+      const alertEl = document.getElementById('needHelpStatusMsg') || document.getElementById('helpTicketAlert');
+      const submitBtn = document.getElementById('btnSubmitNeedHelp') || document.getElementById('helpTicketSubmitBtn');
+      const category = (document.getElementById('nhCategory') || document.getElementById('helpTicketCategory') || {}).value || 'GENERAL_INQUIRY';
+      const subject = (document.getElementById('nhSubject') || document.getElementById('helpTicketSubject') || {}).value || '';
+      const priority = (document.getElementById('nhPriority') || document.getElementById('helpTicketPriority') || {}).value || 'NORMAL';
+      const message = (document.getElementById('nhDescription') || document.getElementById('nhMessage') || document.getElementById('helpTicketMessage') || {}).value || '';
 
       if (!subject.trim() || !message.trim()) {
         if (alertEl) {
@@ -1263,7 +1263,7 @@ export function renderAppShell(
         const data = await res.json().catch(function() { return {}; });
 
         if (res.ok && data && (data.success || data.ticketId || data.ticket)) {
-          const ticketRef = (data.ticket && data.ticket.ticketId) || data.ticketId || ('TIC-' + Date.now().toString().slice(-6));
+          const ticketRef = (data.ticket && data.ticket.ticketNumber) || (data.ticket && data.ticket.ticketId) || data.ticketId || ('TIC-' + Date.now().toString().slice(-6));
           if (alertEl) {
             alertEl.style.display = 'block';
             alertEl.style.background = '#ecfdf5';
@@ -1283,7 +1283,7 @@ export function renderAppShell(
             alertEl.style.background = '#fef2f2';
             alertEl.style.color = '#991b1b';
             alertEl.style.border = '1px solid #fecaca';
-            alertEl.textContent = data.message || 'Unable to submit your complaint at this time. Please try again.';
+            alertEl.textContent = data.error || data.message || 'Unable to submit your complaint at this time. Please try again.';
           }
         }
       } catch (err) {
