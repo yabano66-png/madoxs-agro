@@ -24,8 +24,10 @@ export function renderAdminUsersPage(usersData: any, userContext: any): string {
         ${renderBadge({ label: u.status, tone: u.status === 'ACTIVE' ? 'success' : 'warning' })}
       </td>
       <td style="padding: 1rem; border-bottom: 1px solid var(--mx-border); text-align: right; display: flex; gap: 0.4rem; justify-content: flex-end; flex-wrap: wrap;">
-        ${renderButton({ label: 'Manage Roles', size: 'sm', variant: 'outline', onClick: `manageRoles('${u.userId}', '${u.roles.join(',')}')` })}
-        <button type="button" class="mx-btn mx-btn-sm ${u.staffAssignment ? 'mx-btn-secondary' : 'mx-btn-primary'}" onclick="manageStaff('${u.userId}', '${u.name}', '${u.staffAssignment?.role || ''}', '${u.staffAssignment?.status || ''}')">
+        <button type="button" class="mx-btn mx-btn-sm mx-btn-outline" onclick="manageRoles('${u.userId}', '${u.roles.join(',')}', '${(u.name || '').replace(/'/g, "\\'")}')">
+          Manage Roles
+        </button>
+        <button type="button" class="mx-btn mx-btn-sm ${u.staffAssignment ? 'mx-btn-secondary' : 'mx-btn-primary'}" onclick="manageStaff('${u.userId}', '${(u.name || '').replace(/'/g, "\\'")}', '${u.staffAssignment?.role || ''}', '${u.staffAssignment?.status || ''}', '${u.staffAssignment?.stationOrRegion || ''}', '${u.staffAssignment?.department || ''}')">
           ${u.staffAssignment ? 'Staff Role' : '+ Assign Staff'}
         </button>
       </td>
@@ -56,122 +58,345 @@ export function renderAdminUsersPage(usersData: any, userContext: any): string {
       </table>
     </div>
 
+    <!-- Staff Role Management Modal Popup -->
+    <div id="staff-modal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); z-index: 1000; align-items: center; justify-content: center; padding: 1rem;" onclick="if(event.target===this) closeStaffModal()">
+      <div style="background: var(--mx-surface); border-radius: var(--mx-radius-md); max-width: 500px; width: 100%; padding: 1.5rem; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2); max-height: 90vh; overflow-y: auto;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+          <h3 style="margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--mx-text-heading);">Assign Staff Duty Role</h3>
+          <button type="button" class="mx-btn mx-btn-secondary mx-btn-sm" onclick="closeStaffModal()" style="padding: 0.25rem 0.6rem;">&times;</button>
+        </div>
+
+        <div style="background: var(--mx-surface-muted); padding: 0.75rem 1rem; border-radius: 6px; margin-bottom: 1rem; border: 1px solid var(--mx-border);">
+          <div style="font-weight: 700; font-size: 0.95rem; color: var(--mx-text-heading);" id="staffTargetUserName">User Name</div>
+          <div style="font-size: 0.8rem; color: var(--mx-text-muted); margin-top: 0.25rem;" id="staffTargetUserCurrent">Current: None</div>
+        </div>
+
+        <form id="staffRoleForm" onsubmit="submitStaffAssignment(event)" style="display: flex; flex-direction: column; gap: 0.85rem;">
+          <input type="hidden" id="staffTargetUserId" value="" />
+          <input type="hidden" id="staffCurrentStatusVal" value="" />
+
+          <div>
+            <label for="staffRoleSelect" style="display: block; font-weight: 600; margin-bottom: 0.35rem; font-size: 0.85rem;">Select Staff Role *</label>
+            <select id="staffRoleSelect" class="mx-input" required style="width: 100%;">
+              <option value="">-- Choose Role --</option>
+              <option value="FIELD_OFFICER">Field Officer (Farmer visits, harvest logs &amp; inputs)</option>
+              <option value="WAREHOUSEMAN">Warehouse Manager (Intake scales &amp; stock management)</option>
+              <option value="QUALITY_INSPECTOR">Quality Inspector (Grading, moisture &amp; certification)</option>
+              <option value="TRANSPORTER">Transporter / Logistics (Consignment transit &amp; POD)</option>
+              <option value="FINANCIER">Finance Officer (Disbursal audits &amp; reconciliations)</option>
+              <option value="CUSTOMER_CARE">Customer Support &amp; Care (Ticketing &amp; resolution)</option>
+            </select>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+            <div>
+              <label for="staffStationInput" style="display: block; font-weight: 600; margin-bottom: 0.35rem; font-size: 0.825rem;">Station / Hub Region</label>
+              <input type="text" id="staffStationInput" class="mx-input" placeholder="e.g. Kano Hub, Kaduna" style="width: 100%;" />
+            </div>
+            <div>
+              <label for="staffDeptInput" style="display: block; font-weight: 600; margin-bottom: 0.35rem; font-size: 0.825rem;">Department</label>
+              <input type="text" id="staffDeptInput" class="mx-input" placeholder="e.g. Operations, Logistics" style="width: 100%;" />
+            </div>
+          </div>
+
+          <div id="staffModalStatusMsg" style="display:none; padding: 0.65rem; border-radius: 6px; font-size: 0.85rem;"></div>
+
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-top: 0.6rem; flex-wrap: wrap;">
+            <div id="staffExistingActions" style="display: none; gap: 0.4rem;">
+              <button type="button" id="btnToggleStaffStatus" class="mx-btn mx-btn-outline mx-btn-sm" onclick="toggleStaffStatus()">Deactivate</button>
+              <button type="button" class="mx-btn mx-btn-danger mx-btn-sm" onclick="removeStaffAssignment()">Remove</button>
+            </div>
+            <div style="display: flex; gap: 0.5rem; margin-left: auto;">
+              <button type="button" class="mx-btn mx-btn-secondary" onclick="closeStaffModal()">Cancel</button>
+              <button type="submit" id="btnSaveStaff" class="mx-btn mx-btn-primary">Save Staff Role</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Manage Platform Roles Modal Popup -->
+    <div id="roles-modal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); z-index: 1000; align-items: center; justify-content: center; padding: 1rem;" onclick="if(event.target===this) closeRolesModal()">
+      <div style="background: var(--mx-surface); border-radius: var(--mx-radius-md); max-width: 540px; width: 100%; padding: 1.5rem; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2); max-height: 90vh; overflow-y: auto;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+          <h3 style="margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--mx-text-heading);">Manage Platform Roles</h3>
+          <button type="button" class="mx-btn mx-btn-secondary mx-btn-sm" onclick="closeRolesModal()" style="padding: 0.25rem 0.6rem;">&times;</button>
+        </div>
+
+        <div style="background: var(--mx-surface-muted); padding: 0.75rem 1rem; border-radius: 6px; margin-bottom: 1rem; border: 1px solid var(--mx-border);">
+          <div style="font-weight: 700; font-size: 0.95rem; color: var(--mx-text-heading);" id="rolesTargetUserName">User Name</div>
+          <div style="font-size: 0.8rem; color: var(--mx-text-muted); margin-top: 0.2rem;">Select platform access roles to assign to this member:</div>
+        </div>
+
+        <form id="userRolesForm" onsubmit="submitUserRoles(event)" style="display: flex; flex-direction: column; gap: 1rem;">
+          <input type="hidden" id="rolesTargetUserId" value="" />
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
+            <label style="display: flex; align-items: flex-start; gap: 0.45rem; padding: 0.5rem 0.65rem; border: 1px solid var(--mx-border); border-radius: 6px; font-size: 0.825rem; cursor: pointer; background: var(--mx-surface);">
+              <input type="checkbox" name="platformRole" value="MADOX_ADMIN" />
+              <span><strong>MADOX_ADMIN</strong><br><small style="color:var(--mx-text-muted);">Super Admin</small></span>
+            </label>
+            <label style="display: flex; align-items: flex-start; gap: 0.45rem; padding: 0.5rem 0.65rem; border: 1px solid var(--mx-border); border-radius: 6px; font-size: 0.825rem; cursor: pointer; background: var(--mx-surface);">
+              <input type="checkbox" name="platformRole" value="ORGANIZATION_ADMIN" />
+              <span><strong>ORGANIZATION_ADMIN</strong><br><small style="color:var(--mx-text-muted);">Corporate Lead</small></span>
+            </label>
+            <label style="display: flex; align-items: flex-start; gap: 0.45rem; padding: 0.5rem 0.65rem; border: 1px solid var(--mx-border); border-radius: 6px; font-size: 0.825rem; cursor: pointer; background: var(--mx-surface);">
+              <input type="checkbox" name="platformRole" value="SUPPLIER" />
+              <span><strong>SUPPLIER</strong><br><small style="color:var(--mx-text-muted);">Vendor / Supplier</small></span>
+            </label>
+            <label style="display: flex; align-items: flex-start; gap: 0.45rem; padding: 0.5rem 0.65rem; border: 1px solid var(--mx-border); border-radius: 6px; font-size: 0.825rem; cursor: pointer; background: var(--mx-surface);">
+              <input type="checkbox" name="platformRole" value="BUYER" />
+              <span><strong>BUYER</strong><br><small style="color:var(--mx-text-muted);">Personal / Offtaker</small></span>
+            </label>
+            <label style="display: flex; align-items: flex-start; gap: 0.45rem; padding: 0.5rem 0.65rem; border: 1px solid var(--mx-border); border-radius: 6px; font-size: 0.825rem; cursor: pointer; background: var(--mx-surface);">
+              <input type="checkbox" name="platformRole" value="FIELD_OFFICER" />
+              <span><strong>FIELD_OFFICER</strong><br><small style="color:var(--mx-text-muted);">Field Operations</small></span>
+            </label>
+            <label style="display: flex; align-items: flex-start; gap: 0.45rem; padding: 0.5rem 0.65rem; border: 1px solid var(--mx-border); border-radius: 6px; font-size: 0.825rem; cursor: pointer; background: var(--mx-surface);">
+              <input type="checkbox" name="platformRole" value="WAREHOUSEMAN" />
+              <span><strong>WAREHOUSEMAN</strong><br><small style="color:var(--mx-text-muted);">Warehouse Custody</small></span>
+            </label>
+            <label style="display: flex; align-items: flex-start; gap: 0.45rem; padding: 0.5rem 0.65rem; border: 1px solid var(--mx-border); border-radius: 6px; font-size: 0.825rem; cursor: pointer; background: var(--mx-surface);">
+              <input type="checkbox" name="platformRole" value="QUALITY_INSPECTOR" />
+              <span><strong>QUALITY_INSPECTOR</strong><br><small style="color:var(--mx-text-muted);">Inspection &amp; Grade</small></span>
+            </label>
+            <label style="display: flex; align-items: flex-start; gap: 0.45rem; padding: 0.5rem 0.65rem; border: 1px solid var(--mx-border); border-radius: 6px; font-size: 0.825rem; cursor: pointer; background: var(--mx-surface);">
+              <input type="checkbox" name="platformRole" value="TRANSPORTER" />
+              <span><strong>TRANSPORTER</strong><br><small style="color:var(--mx-text-muted);">Logistics &amp; Fleet</small></span>
+            </label>
+            <label style="display: flex; align-items: flex-start; gap: 0.45rem; padding: 0.5rem 0.65rem; border: 1px solid var(--mx-border); border-radius: 6px; font-size: 0.825rem; cursor: pointer; background: var(--mx-surface);">
+              <input type="checkbox" name="platformRole" value="FINANCIER" />
+              <span><strong>FINANCIER</strong><br><small style="color:var(--mx-text-muted);">Finance &amp; Audit</small></span>
+            </label>
+            <label style="display: flex; align-items: flex-start; gap: 0.45rem; padding: 0.5rem 0.65rem; border: 1px solid var(--mx-border); border-radius: 6px; font-size: 0.825rem; cursor: pointer; background: var(--mx-surface);">
+              <input type="checkbox" name="platformRole" value="CUSTOMER_CARE" />
+              <span><strong>CUSTOMER_CARE</strong><br><small style="color:var(--mx-text-muted);">Customer Support</small></span>
+            </label>
+            <label style="display: flex; align-items: flex-start; gap: 0.45rem; padding: 0.5rem 0.65rem; border: 1px solid var(--mx-border); border-radius: 6px; font-size: 0.825rem; cursor: pointer; background: var(--mx-surface);">
+              <input type="checkbox" name="platformRole" value="FARMER" />
+              <span><strong>FARMER</strong><br><small style="color:var(--mx-text-muted);">Outgrower / Farmer</small></span>
+            </label>
+            <label style="display: flex; align-items: flex-start; gap: 0.45rem; padding: 0.5rem 0.65rem; border: 1px solid var(--mx-border); border-radius: 6px; font-size: 0.825rem; cursor: pointer; background: var(--mx-surface);">
+              <input type="checkbox" name="platformRole" value="COOPERATIVE" />
+              <span><strong>COOPERATIVE</strong><br><small style="color:var(--mx-text-muted);">Cooperative Cluster</small></span>
+            </label>
+          </div>
+
+          <div id="rolesModalStatusMsg" style="display:none; padding: 0.65rem; border-radius: 6px; font-size: 0.85rem;"></div>
+
+          <div style="display: flex; justify-content: flex-end; gap: 0.65rem; margin-top: 0.4rem;">
+            <button type="button" class="mx-btn mx-btn-secondary" onclick="closeRolesModal()">Cancel</button>
+            <button type="submit" id="btnSaveRoles" class="mx-btn mx-btn-primary">Save Platform Roles</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <script>
       function searchUsers(query) {
         window.location.href = '/admin/users?q=' + encodeURIComponent(query);
       }
 
-      async function manageStaff(userId, userName, currentRole, currentStatus) {
-        const action = prompt(
-          'Staff Role Management for: ' + userName + '\\n' +
-          'Current Assignment: ' + (currentRole ? currentRole + ' (' + currentStatus + ')' : 'None') + '\\n\\n' +
-          'Select Action:\\n' +
-          '1. Assign / Change Staff Role\\n' +
-          '2. Toggle Active / Inactive Status\\n' +
-          '3. Remove Staff Role\\n\\n' +
-          'Enter 1, 2, or 3:'
-        );
+      function manageStaff(userId, userName, currentRole, currentStatus, station, department) {
+        document.getElementById('staffTargetUserId').value = userId;
+        document.getElementById('staffTargetUserName').textContent = userName || userId;
+        document.getElementById('staffCurrentStatusVal').value = currentStatus || '';
+        document.getElementById('staffStationInput').value = station || '';
+        document.getElementById('staffDeptInput').value = department || '';
 
-        if (!action) return;
+        var currentInfo = currentRole
+          ? 'Current Assignment: <strong style="color:var(--mx-brand-primary);">' + currentRole + '</strong> (' + (currentStatus || 'ACTIVE') + ')'
+          : 'No active staff assignment yet';
+        document.getElementById('staffTargetUserCurrent').innerHTML = currentInfo;
 
-        if (action === '1') {
-          const roleChoice = prompt(
-            'Choose Staff Role for ' + userName + ':\\n' +
-            '1. FIELD_OFFICER (Field Officer)\\n' +
-            '2. WAREHOUSEMAN (Warehouse Manager)\\n' +
-            '3. QUALITY_INSPECTOR (Quality Inspector)\\n' +
-            '4. TRANSPORTER (Logistics / Transporter)\\n' +
-            '5. FINANCIER (Finance Officer)\\n' +
-            '6. CUSTOMER_CARE (Customer Support)\\n\\n' +
-            'Enter role code or 1-6:'
-          );
-          if (!roleChoice) return;
-          const roleMap = {
-            '1': 'FIELD_OFFICER',
-            '2': 'WAREHOUSEMAN',
-            '3': 'QUALITY_INSPECTOR',
-            '4': 'TRANSPORTER',
-            '5': 'FINANCIER',
-            '6': 'CUSTOMER_CARE'
-          };
-          const resolvedRole = roleMap[roleChoice.trim()] || roleChoice.trim().toUpperCase();
-          try {
-            const res = await fetch('/api/v1/admin/staff/assign', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ userId: userId, role: resolvedRole })
-            });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.error || 'Failed to assign role');
-            alert('✓ Staff role ' + resolvedRole + ' successfully assigned to ' + userName);
-            window.location.reload();
-          } catch (e) {
-            alert('Error: ' + e.message);
+        var roleSelect = document.getElementById('staffRoleSelect');
+        if (roleSelect) roleSelect.value = currentRole || '';
+
+        var existingActions = document.getElementById('staffExistingActions');
+        var btnToggle = document.getElementById('btnToggleStaffStatus');
+        if (currentRole) {
+          existingActions.style.display = 'flex';
+          if (btnToggle) {
+            btnToggle.textContent = currentStatus === 'ACTIVE' ? 'Deactivate' : 'Activate';
           }
-        } else if (action === '2') {
-          if (!currentRole) {
-            alert('User does not have an active staff role to toggle.');
-            return;
-          }
-          const newStatus = currentStatus === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
-          try {
-            const res = await fetch('/api/v1/admin/staff/toggle-status', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ userId: userId, status: newStatus })
-            });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.error || 'Failed to update status');
-            alert('✓ Staff status updated to ' + newStatus);
-            window.location.reload();
-          } catch (e) {
-            alert('Error: ' + e.message);
-          }
-        } else if (action === '3') {
-          if (!confirm('Are you sure you want to completely remove staff privileges from ' + userName + '?')) return;
-          try {
-            const res = await fetch('/api/v1/admin/staff/remove', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ userId: userId })
-            });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.error || 'Failed to remove role');
-            alert('✓ Staff assignment successfully removed.');
-            window.location.reload();
-          } catch (e) {
-            alert('Error: ' + e.message);
-          }
+        } else {
+          existingActions.style.display = 'none';
         }
+
+        var msgEl = document.getElementById('staffModalStatusMsg');
+        if (msgEl) msgEl.style.display = 'none';
+
+        var btn = document.getElementById('btnSaveStaff');
+        if (btn) { btn.disabled = false; btn.textContent = 'Save Staff Role'; }
+
+        document.getElementById('staff-modal').style.display = 'flex';
       }
 
-      async function manageRoles(userId, currentRoles) {
-        const newRolesStr = prompt('Enter comma-separated roles for this user:', currentRoles);
-        if (newRolesStr === null) return;
-        
-        const roles = newRolesStr.split(',').map(r => r.trim()).filter(Boolean);
-        
+      function closeStaffModal() {
+        document.getElementById('staff-modal').style.display = 'none';
+      }
+
+      async function submitStaffAssignment(e) {
+        e.preventDefault();
+        var userId = document.getElementById('staffTargetUserId').value;
+        var role = document.getElementById('staffRoleSelect').value;
+        var station = document.getElementById('staffStationInput').value.trim();
+        var department = document.getElementById('staffDeptInput').value.trim();
+        var msgEl = document.getElementById('staffModalStatusMsg');
+        var btn = document.getElementById('btnSaveStaff');
+
+        if (!msgEl) return;
+        msgEl.style.display = 'block';
+        msgEl.style.background = '#eff6ff';
+        msgEl.style.color = '#1e40af';
+        msgEl.textContent = 'Saving staff assignment...';
+        if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+
         try {
-          const res = await fetch('/api/v1/admin/users/' + userId + '/roles', {
-            method: 'PUT',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer ' + localStorage.getItem('matip_token')
-            },
-            body: JSON.stringify({ roles })
+          var res = await fetch('/api/v1/admin/staff/assign', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId: userId, role: role, stationOrRegion: station, department: department })
           });
-          
-          const data = await res.json();
-          if (data.success) {
-            alert('Roles updated successfully.');
-            window.location.reload();
-          } else {
-            alert('Error: ' + data.error);
-          }
-        } catch(e) {
-          alert('Network Error');
+          var data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Failed to assign role');
+          msgEl.style.background = '#ecfdf5';
+          msgEl.style.color = '#065f46';
+          msgEl.textContent = '✓ Staff role ' + role + ' successfully assigned!';
+          setTimeout(function() { window.location.reload(); }, 900);
+        } catch (err) {
+          msgEl.style.background = '#fef2f2';
+          msgEl.style.color = '#991b1b';
+          msgEl.textContent = err.message || 'Failed to assign staff role';
+          if (btn) { btn.disabled = false; btn.textContent = 'Save Staff Role'; }
         }
       }
+
+      async function toggleStaffStatus() {
+        var userId = document.getElementById('staffTargetUserId').value;
+        var currentStatus = document.getElementById('staffCurrentStatusVal').value;
+        var newStatus = currentStatus === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+        var msgEl = document.getElementById('staffModalStatusMsg');
+
+        if (!msgEl) return;
+        msgEl.style.display = 'block';
+        msgEl.style.background = '#eff6ff';
+        msgEl.style.color = '#1e40af';
+        msgEl.textContent = 'Updating staff status to ' + newStatus + '...';
+
+        try {
+          var res = await fetch('/api/v1/admin/staff/toggle-status', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId: userId, status: newStatus })
+          });
+          var data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Failed to update status');
+          msgEl.style.background = '#ecfdf5';
+          msgEl.style.color = '#065f46';
+          msgEl.textContent = '✓ Staff status updated to ' + newStatus + '!';
+          setTimeout(function() { window.location.reload(); }, 900);
+        } catch (err) {
+          msgEl.style.background = '#fef2f2';
+          msgEl.style.color = '#991b1b';
+          msgEl.textContent = err.message || 'Failed to update status';
+        }
+      }
+
+      async function removeStaffAssignment() {
+        if (!confirm('Are you sure you want to completely remove staff privileges from this user?')) return;
+        var userId = document.getElementById('staffTargetUserId').value;
+        var msgEl = document.getElementById('staffModalStatusMsg');
+
+        if (!msgEl) return;
+        msgEl.style.display = 'block';
+        msgEl.style.background = '#eff6ff';
+        msgEl.style.color = '#1e40af';
+        msgEl.textContent = 'Removing staff assignment...';
+
+        try {
+          var res = await fetch('/api/v1/admin/staff/remove', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId: userId })
+          });
+          var data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Failed to remove role');
+          msgEl.style.background = '#ecfdf5';
+          msgEl.style.color = '#065f46';
+          msgEl.textContent = '✓ Staff assignment successfully removed!';
+          setTimeout(function() { window.location.reload(); }, 900);
+        } catch (err) {
+          msgEl.style.background = '#fef2f2';
+          msgEl.style.color = '#991b1b';
+          msgEl.textContent = err.message || 'Failed to remove staff assignment';
+        }
+      }
+
+      function manageRoles(userId, currentRoles, userName) {
+        document.getElementById('rolesTargetUserId').value = userId;
+        document.getElementById('rolesTargetUserName').textContent = userName || userId;
+
+        var activeRoles = (currentRoles || '').split(',').map(function(r) { return r.trim(); });
+        var checkboxes = document.querySelectorAll('input[name="platformRole"]');
+        checkboxes.forEach(function(cb) {
+          cb.checked = activeRoles.includes(cb.value);
+        });
+
+        var msgEl = document.getElementById('rolesModalStatusMsg');
+        if (msgEl) msgEl.style.display = 'none';
+
+        var btn = document.getElementById('btnSaveRoles');
+        if (btn) { btn.disabled = false; btn.textContent = 'Save Platform Roles'; }
+
+        document.getElementById('roles-modal').style.display = 'flex';
+      }
+
+      function closeRolesModal() {
+        document.getElementById('roles-modal').style.display = 'none';
+      }
+
+      async function submitUserRoles(e) {
+        e.preventDefault();
+        var userId = document.getElementById('rolesTargetUserId').value;
+        var checkboxes = document.querySelectorAll('input[name="platformRole"]:checked');
+        var roles = Array.from(checkboxes).map(function(cb) { return cb.value; });
+        var msgEl = document.getElementById('rolesModalStatusMsg');
+        var btn = document.getElementById('btnSaveRoles');
+
+        if (!msgEl) return;
+        msgEl.style.display = 'block';
+        msgEl.style.background = '#eff6ff';
+        msgEl.style.color = '#1e40af';
+        msgEl.textContent = 'Saving platform roles...';
+        if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+
+        try {
+          var res = await fetch('/api/v1/admin/users/' + userId + '/roles', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ roles: roles })
+          });
+          var data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Failed to update roles');
+          msgEl.style.background = '#ecfdf5';
+          msgEl.style.color = '#065f46';
+          msgEl.textContent = '✓ Platform roles updated successfully!';
+          setTimeout(function() { window.location.reload(); }, 900);
+        } catch (err) {
+          msgEl.style.background = '#fef2f2';
+          msgEl.style.color = '#991b1b';
+          msgEl.textContent = err.message || 'Failed to update roles';
+          if (btn) { btn.disabled = false; btn.textContent = 'Save Platform Roles'; }
+        }
+      }
+
+      window.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+          closeStaffModal();
+          closeRolesModal();
+        }
+      });
     </script>
   `;
 
