@@ -2367,6 +2367,15 @@ export class MatipRepository {
     return this.notifications.find(n => n.notificationId === notificationId);
   }
 
+  public deleteNotification(notificationId: string): boolean {
+    const idx = this.notifications.findIndex(n => n.notificationId === notificationId);
+    if (idx >= 0) {
+      this.notifications.splice(idx, 1);
+      return true;
+    }
+    return false;
+  }
+
   public updateNotification(n: NotificationRecord): NotificationRecord {
     return this.saveNotification(n);
   }

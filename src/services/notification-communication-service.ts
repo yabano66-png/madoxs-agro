@@ -1305,6 +1305,18 @@ export class NotificationCommunicationService {
     return notif;
   }
 
+  public deleteNotification(notificationId: string, authContext: any): boolean {
+    const ctx = this.extractContext(authContext);
+    const notif = this.repo.getNotification(notificationId);
+    if (!notif) return true;
+    if (!ctx.roles.includes('MADOX_ADMIN') && notif.recipientPartyId !== ctx.partyId && (notif as any).partyId !== ctx.partyId) {
+      throw new Error(`Access denied: You cannot delete another user's notification.`);
+    }
+    return typeof (this.repo as any).deleteNotification === 'function'
+      ? (this.repo as any).deleteNotification(notificationId)
+      : true;
+  }
+
   public markAllAsRead(partyIdOrAuthContext: any, authContextOrCategory?: any): { updatedCount: number } {
     let targetPartyId: string;
     let category: string | undefined;

@@ -561,10 +561,10 @@ export function renderAppShell(
                 <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
                 <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
               </svg>
-              <span id="topbarNotifBadge" style="position: absolute; top: -6px; right: -7px; background: #DC2626; color: #ffffff; font-size: 0.65rem; font-weight: 700; width: 17px; height: 17px; border-radius: 50%; display: flex; align-items: center; justify-content: center; line-height: 1;">1</span>
+              <span id="topbarNotifBadge" style="position: absolute; top: -6px; right: -7px; background: #DC2626; color: #ffffff; font-size: 0.65rem; font-weight: 700; width: 17px; height: 17px; border-radius: 50%; display: none; align-items: center; justify-content: center; line-height: 1;">0</span>
             </button>
 
-            <!-- Notifications Dropdown Popover matching user screenshot -->
+            <!-- Notifications Dropdown Popover -->
             <div id="madoxNotificationPopover" class="mx-notif-popover" style="display: none; position: absolute; right: -120px; top: calc(100% + 14px); width: 380px; max-width: 92vw; background: #FAF7F2; border: 1px solid #EAE5DC; border-radius: 12px; box-shadow: 0 12px 36px rgba(0,0,0,0.14); z-index: 10001; overflow: hidden; font-family: var(--mx-font-sans, inherit);">
               <!-- Popover Header -->
               <div class="mx-notif-popover-header" style="display: flex; align-items: center; justify-content: space-between; padding: 0.85rem 1.15rem; border-bottom: 1px solid #EAE5DC; background: #FAF7F2;">
@@ -579,21 +579,16 @@ export function renderAppShell(
 
               <!-- Notification Items List -->
               <div id="madoxNotificationList" style="max-height: 380px; overflow-y: auto; background: #FAF7F2;">
-                <!-- Initial rendered item matching exact reference screenshot -->
-                <div class="mx-notif-item" onclick="handleNotificationClick(event, 'notif_default', '/marketplace')" style="display: flex; align-items: flex-start; gap: 0.85rem; padding: 1rem 1.15rem; border-bottom: 1px solid rgba(0,0,0,0.05); cursor: pointer; transition: background 0.15s ease; position: relative;">
-                  <div style="width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(92, 46, 46, 0.08); color: #5C2E2E; flex-shrink: 0; margin-top: 2px;">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <circle cx="12" cy="12" r="10"/>
-                      <line x1="12" y1="16" x2="12" y2="12"/>
-                      <line x1="12" y1="8" x2="12.01" y2="8"/>
+                <!-- Default clean empty state (No messages until admin or system sends real notification) -->
+                <div id="madoxNotifEmptyState" style="padding: 2.25rem 1.25rem; text-align: center; color: #796565;">
+                  <div style="width: 44px; height: 44px; border-radius: 50%; background: rgba(92, 46, 46, 0.08); color: #5C2E2E; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 0.75rem;">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+                      <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
                     </svg>
                   </div>
-                  <div style="flex: 1; min-width: 0; line-height: 1.35;">
-                    <div class="mx-notif-item-title" style="font-size: 0.96rem; font-weight: 600; color: #3A2323; margin-bottom: 0.2rem; word-break: break-word;">Share on Facebook and Instagram</div>
-                    <div class="mx-notif-item-body" style="font-size: 0.84rem; color: #796565; word-break: break-word;">You can share your product listings on Farmzy with your Friends on Facebook...</div>
-                    <div class="mx-notif-item-time" style="font-size: 0.76rem; color: #9E8C8C; margin-top: 0.4rem;">1 day ago</div>
-                  </div>
-                  <span class="mx-notif-unread-dot" style="width: 8px; height: 8px; border-radius: 50%; background: #047857; flex-shrink: 0; margin-top: 6px;"></span>
+                  <div style="font-weight: 700; font-size: 0.95rem; color: #4A2E2B; margin-bottom: 0.25rem;">No notifications yet</div>
+                  <div style="font-size: 0.8rem; line-height: 1.45; color: #796565;">You're all caught up! New updates from platform administrators will appear here.</div>
                 </div>
               </div>
 
@@ -633,7 +628,7 @@ export function renderAppShell(
           </button>
 
           <!-- 4. Help Link -->
-          <a href="/support" title="Help" aria-label="Help" style="display: inline-flex; align-items: center; gap: 0.4rem; text-decoration: none; color: #5C2E2E; font-size: 0.92rem; font-weight: 500;">
+          <a href="javascript:void(0)" onclick="openNeedHelpModal()" title="Help / Raise Complaint" aria-label="Help" style="display: inline-flex; align-items: center; gap: 0.4rem; text-decoration: none; color: #5C2E2E; font-size: 0.92rem; font-weight: 500; cursor: pointer;">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="10"/>
               <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
@@ -659,6 +654,78 @@ export function renderAppShell(
         ${pageHeaderMarkup}
         ${pageContent}
       </main>
+    </div>
+  </div>
+
+  <!-- Global Floating "Need Help?" Button -->
+  <button type="button" id="globalNeedHelpFab" onclick="openNeedHelpModal()" title="Need Help? Raise a Complaint" style="position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 880; display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.65rem 1.15rem; border-radius: 9999px; background: #047857; color: #ffffff; font-weight: 700; font-size: 0.9rem; border: none; cursor: pointer; box-shadow: 0 10px 25px -5px rgba(4, 120, 87, 0.45); transition: transform 0.15s ease;" onmouseover="this.style.transform='scale(1.04)'" onmouseout="this.style.transform='scale(1)'">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+    </svg>
+    <span>Need help?</span>
+  </button>
+
+  <!-- Universal Need Help / Raise Complaint Modal -->
+  <div id="needHelpModal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); z-index: 10002; align-items: center; justify-content: center; padding: 1rem;" onclick="if(event.target===this) closeNeedHelpModal()">
+    <div style="background: var(--mx-surface, #ffffff); border-radius: 12px; max-width: 520px; width: 100%; padding: 1.5rem; box-shadow: 0 20px 30px -5px rgba(0,0,0,0.25); max-height: 90vh; overflow-y: auto;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; border-bottom: 1px solid var(--mx-border, #E2E8F0); padding-bottom: 0.75rem;">
+        <div style="display: flex; align-items: center; gap: 0.5rem;">
+          <div style="width: 32px; height: 32px; border-radius: 50%; background: rgba(4, 120, 87, 0.1); color: #047857; display: flex; align-items: center; justify-content: center;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+            </svg>
+          </div>
+          <h3 style="margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--mx-text-heading, #1e293b);">Need Help? Raise a Complaint</h3>
+        </div>
+        <button type="button" class="mx-btn mx-btn-secondary mx-btn-sm" onclick="closeNeedHelpModal()" style="padding: 0.25rem 0.6rem;">&times;</button>
+      </div>
+
+      <p style="font-size: 0.85rem; color: var(--mx-text-muted, #64748b); margin: 0 0 1rem 0; line-height: 1.45;">
+        Our dedicated Madox customer support desk is ready to resolve your request. Fill in the details below to submit your complaint or inquiry.
+      </p>
+
+      <form id="needHelpForm" onsubmit="submitNeedHelpComplaint(event)" style="display: flex; flex-direction: column; gap: 0.85rem;">
+        <div>
+          <label for="nhCategory" style="display: block; font-weight: 600; margin-bottom: 0.35rem; font-size: 0.85rem;">Complaint / Need Category *</label>
+          <select id="nhCategory" class="mx-input" required style="width: 100%;">
+            <option value="GENERAL_INQUIRY">General Platform Inquiry / Guidance</option>
+            <option value="PAYMENT_ESCROW">Payment, Wallet Funding &amp; Escrow Transfer</option>
+            <option value="ORDER_FULFILLMENT">Customer Order, Shipment &amp; Logistics</option>
+            <option value="COMMODITY_PRICING">Commodity Lots, Quality &amp; Warehouse Intake</option>
+            <option value="ACCOUNT_PROFILE">Account Settings, Transaction PIN &amp; KYC</option>
+            <option value="OTHER">Other Issue / Feedback</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="nhSubject" style="display: block; font-weight: 600; margin-bottom: 0.35rem; font-size: 0.85rem;">Subject / Brief Summary *</label>
+          <input type="text" id="nhSubject" class="mx-input" placeholder="e.g. Wallet deposit not reflecting" required style="width: 100%;" />
+        </div>
+
+        <div>
+          <label for="nhPriority" style="display: block; font-weight: 600; margin-bottom: 0.35rem; font-size: 0.85rem;">Urgency / Priority</label>
+          <select id="nhPriority" class="mx-input" style="width: 100%;">
+            <option value="NORMAL">Normal (Standard assistance)</option>
+            <option value="HIGH">High (Urgent trade or payment issue)</option>
+            <option value="URGENT">Critical / Urgent</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="nhDescription" style="display: block; font-weight: 600; margin-bottom: 0.35rem; font-size: 0.85rem;">Complaint Details / What happened? *</label>
+          <textarea id="nhDescription" class="mx-input" rows="4" placeholder="Describe the issue, transaction reference, or any details to help us assist you..." required style="width: 100%; resize: vertical;"></textarea>
+        </div>
+
+        <div id="needHelpStatusMsg" style="display: none; padding: 0.65rem 0.85rem; border-radius: 6px; font-size: 0.85rem;"></div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
+          <a href="/support" style="font-size: 0.825rem; color: #047857; text-decoration: none; font-weight: 600;">View Support Dashboard &rarr;</a>
+          <div style="display: flex; gap: 0.5rem; margin-left: auto;">
+            <button type="button" class="mx-btn mx-btn-secondary" onclick="closeNeedHelpModal()">Cancel</button>
+            <button type="submit" id="btnSubmitNeedHelp" class="mx-btn mx-btn-primary">Submit Complaint</button>
+          </div>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -894,7 +961,7 @@ export function renderAppShell(
     }
 
     function formatRelativeTime(isoString) {
-      if (!isoString) return '1 day ago';
+      if (!isoString) return 'Just now';
       const diffSec = Math.floor((Date.now() - new Date(isoString).getTime()) / 1000);
       if (diffSec < 60) return 'Just now';
       if (diffSec < 3600) return Math.floor(diffSec / 60) + ' min ago';
@@ -906,60 +973,212 @@ export function renderAppShell(
       return days === 1 ? '1 day ago' : days + ' days ago';
     }
 
+    function renderNotifEmptyState() {
+      return '<div id="madoxNotifEmptyState" style="padding: 2.25rem 1.5rem; text-align: center; color: #796565;">' +
+        '<div style="width: 48px; height: 48px; border-radius: 50%; background: rgba(92, 46, 46, 0.08); color: #5C2E2E; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 0.85rem;">' +
+          '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>' +
+            '<path d="M13.73 21a2 2 0 0 1-3.46 0"/>' +
+          '</svg>' +
+        '</div>' +
+        '<div style="font-weight: 600; font-size: 0.95rem; color: #3A2323; margin-bottom: 0.35rem;">No notifications yet</div>' +
+        '<div style="font-size: 0.82rem; color: #9E8C8C; line-height: 1.45;">You\'re all caught up! New updates from platform administrators will appear here.</div>' +
+      '</div>';
+    }
+
+    function updateNotifBadgeCount(delta) {
+      const badgeEl = document.getElementById('topbarNotifBadge');
+      if (!badgeEl) return;
+      let cur = parseInt(badgeEl.textContent || '0', 10);
+      if (isNaN(cur)) cur = 0;
+      const next = Math.max(0, cur + delta);
+      if (next > 0) {
+        badgeEl.textContent = next.toString();
+        badgeEl.style.display = 'flex';
+      } else {
+        badgeEl.textContent = '0';
+        badgeEl.style.display = 'none';
+      }
+    }
+
     async function fetchNotifications() {
       try {
         const token = localStorage.getItem('matip_token');
-        const res = await fetch('/api/v1/notifications?limit=20', {
+        const res = await fetch('/api/v1/notifications?limit=25', {
           headers: token ? { 'Authorization': 'Bearer ' + token } : {},
           credentials: 'same-origin'
         });
         if (!res.ok) return;
         const data = await res.json();
+        const listEl = document.getElementById('madoxNotificationList');
+        const badgeEl = document.getElementById('topbarNotifBadge');
+
         if (data && data.success && Array.isArray(data.notifications)) {
-          const listEl = document.getElementById('madoxNotificationList');
-          const badgeEl = document.getElementById('topbarNotifBadge');
           if (badgeEl) {
-            if (data.unreadCount > 0) {
-              badgeEl.textContent = data.unreadCount;
+            const unread = typeof data.unreadCount === 'number' ? data.unreadCount : data.notifications.filter(function(x) { return !x.isRead; }).length;
+            if (unread > 0) {
+              badgeEl.textContent = unread.toString();
               badgeEl.style.display = 'flex';
             } else {
+              badgeEl.textContent = '0';
               badgeEl.style.display = 'none';
             }
           }
-          if (listEl && data.notifications.length > 0) {
-            listEl.innerHTML = data.notifications.map(function(n) {
-              const relTime = formatRelativeTime(n.createdAt);
-              const unreadDot = !n.isRead ? '<span class="mx-notif-unread-dot" style="width: 8px; height: 8px; border-radius: 50%; background: #047857; flex-shrink: 0; margin-top: 6px;"></span>' : '';
-              const dest = n.destinationRoute || '/marketplace';
-              const notifId = encodeURIComponent(n.notificationId || '');
-              const destSafe = encodeURIComponent(dest);
-              return '<div class="mx-notif-item" data-notif-id="' + notifId + '" data-dest="' + destSafe + '" onclick="handleNotificationItemClick(event, this)" style="display: flex; align-items: flex-start; gap: 0.85rem; padding: 1rem 1.15rem; border-bottom: 1px solid rgba(0,0,0,0.05); cursor: pointer; transition: background 0.15s ease; position: relative;">' +
-                '<div style="width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(92, 46, 46, 0.08); color: #5C2E2E; flex-shrink: 0; margin-top: 2px;">' +
-                  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
-                    '<circle cx="12" cy="12" r="10"/>' +
-                    '<line x1="12" y1="16" x2="12" y2="12"/>' +
-                    '<line x1="12" y1="8" x2="12.01" y2="8"/>' +
-                  '</svg>' +
-                '</div>' +
-                '<div style="flex: 1; min-width: 0; line-height: 1.35;">' +
-                  '<div class="mx-notif-item-title" style="font-size: 0.96rem; font-weight: 600; color: #3A2323; margin-bottom: 0.2rem; word-break: break-word;">' + (n.title || 'Platform Notification') + '</div>' +
-                  '<div class="mx-notif-item-body" style="font-size: 0.84rem; color: #796565; word-break: break-word;">' + (n.message || '') + '</div>' +
-                  '<div class="mx-notif-item-time" style="font-size: 0.76rem; color: #9E8C8C; margin-top: 0.4rem;">' + relTime + '</div>' +
-                '</div>' +
-                unreadDot +
-              '</div>';
-            }).join('');
+
+          if (listEl) {
+            if (data.notifications.length === 0) {
+              listEl.innerHTML = renderNotifEmptyState();
+            } else {
+              listEl.innerHTML = data.notifications.map(function(n) {
+                const relTime = formatRelativeTime(n.createdAt);
+                const notifId = encodeURIComponent(n.notificationId || '');
+                const dest = n.destinationRoute || '#';
+                const destSafe = encodeURIComponent(dest);
+                const isRead = !!n.isRead;
+
+                const unreadDot = !isRead
+                  ? '<span class="mx-notif-unread-dot" style="width: 8px; height: 8px; border-radius: 50%; background: #047857; flex-shrink: 0;" title="Unread"></span>'
+                  : '';
+
+                const markReadBtn = !isRead
+                  ? '<button type="button" class="mx-notif-mark-read-btn" onclick="markSingleNotifRead(event, \'' + notifId + '\')" title="Mark as read" style="background: none; border: 1px solid rgba(4, 120, 87, 0.35); color: #047857; padding: 2px 7px; border-radius: 4px; font-size: 0.72rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; transition: all 0.15s ease;">' +
+                      '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' +
+                      'Mark read' +
+                    '</button>'
+                  : '<span class="mx-notif-read-label" style="font-size: 0.72rem; color: #9E8C8C; font-weight: 500;">Read</span>';
+
+                const deleteBtn = '<button type="button" class="mx-notif-delete-btn" onclick="deleteSingleNotif(event, \'' + notifId + '\')" title="Delete notification" style="background: none; border: none; color: #9E8C8C; padding: 4px; border-radius: 4px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: color 0.15s ease;" onmouseover="this.style.color=\'#dc2626\'" onmouseout="this.style.color=\'#9E8C8C\'">' +
+                    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+                      '<polyline points="3 6 5 6 21 6"/>' +
+                      '<path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>' +
+                      '<line x1="10" y1="11" x2="10" y2="17"/>' +
+                      '<line x1="14" y1="11" x2="14" y2="17"/>' +
+                    '</svg>' +
+                  '</button>';
+
+                return '<div class="mx-notif-item ' + (isRead ? 'is-read' : 'is-unread') + '" data-notif-id="' + notifId + '" data-dest="' + destSafe + '" onclick="handleNotificationItemClick(event, this)" style="display: flex; align-items: flex-start; gap: 0.85rem; padding: 0.95rem 1.15rem; border-bottom: 1px solid rgba(0,0,0,0.06); cursor: pointer; transition: background 0.15s ease; position: relative; background: ' + (isRead ? 'transparent' : 'rgba(4, 120, 87, 0.03)') + ';">' +
+                  '<div style="width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(92, 46, 46, 0.08); color: #5C2E2E; flex-shrink: 0; margin-top: 2px;">' +
+                    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+                      '<circle cx="12" cy="12" r="10"/>' +
+                      '<line x1="12" y1="16" x2="12" y2="12"/>' +
+                      '<line x1="12" y1="8" x2="12.01" y2="8"/>' +
+                    '</svg>' +
+                  '</div>' +
+                  '<div style="flex: 1; min-width: 0; line-height: 1.35;">' +
+                    '<div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.2rem;">' +
+                      '<div class="mx-notif-item-title" style="font-size: 0.94rem; font-weight: 600; color: #3A2323; word-break: break-word;">' + (n.title || 'Platform Notification') + '</div>' +
+                      '<div style="display: flex; align-items: center; gap: 0.4rem; flex-shrink: 0;">' +
+                        unreadDot +
+                        deleteBtn +
+                      '</div>' +
+                    '</div>' +
+                    '<div class="mx-notif-item-body" style="font-size: 0.83rem; color: #796565; word-break: break-word;">' + (n.message || '') + '</div>' +
+                    '<div style="display: flex; align-items: center; justify-content: space-between; margin-top: 0.45rem;">' +
+                      '<div class="mx-notif-item-time" style="font-size: 0.75rem; color: #9E8C8C;">' + relTime + '</div>' +
+                      '<div class="mx-notif-action-holder" onclick="event.stopPropagation()">' +
+                        markReadBtn +
+                      '</div>' +
+                    '</div>' +
+                  '</div>' +
+                '</div>';
+              }).join('');
+            }
           }
         }
-      } catch (err) {}
+      } catch (err) {
+        console.warn('Notifications fetch notice:', err);
+      }
+    }
+
+    async function markSingleNotifRead(e, encodedNotifId) {
+      if (e) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+      const notifId = decodeURIComponent(encodedNotifId || '');
+      const item = document.querySelector('.mx-notif-item[data-notif-id="' + encodeURIComponent(notifId) + '"]');
+      if (item) {
+        // As requested: the message does NOT disappear; only mark as read!
+        const dot = item.querySelector('.mx-notif-unread-dot');
+        const wasUnread = !!dot;
+        if (dot) dot.remove();
+        item.style.background = 'transparent';
+        item.classList.remove('is-unread');
+        item.classList.add('is-read');
+
+        const actionHolder = item.querySelector('.mx-notif-action-holder');
+        if (actionHolder) {
+          actionHolder.innerHTML = '<span class="mx-notif-read-label" style="font-size: 0.72rem; color: #9E8C8C; font-weight: 500;">Read</span>';
+        }
+
+        if (wasUnread) {
+          updateNotifBadgeCount(-1);
+        }
+      }
+
+      if (notifId && notifId !== 'notif_default') {
+        try {
+          const token = localStorage.getItem('matip_token');
+          await fetch('/api/v1/notifications/' + encodeURIComponent(notifId) + '/read', {
+            method: 'POST',
+            headers: token ? { 'Authorization': 'Bearer ' + token } : {},
+            credentials: 'same-origin'
+          });
+        } catch (err) {}
+      }
+    }
+
+    async function deleteSingleNotif(e, encodedNotifId) {
+      if (e) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+      const notifId = decodeURIComponent(encodedNotifId || '');
+      const item = document.querySelector('.mx-notif-item[data-notif-id="' + encodeURIComponent(notifId) + '"]');
+      if (item) {
+        const dot = item.querySelector('.mx-notif-unread-dot');
+        if (dot) {
+          updateNotifBadgeCount(-1);
+        }
+        item.remove();
+      }
+
+      const listEl = document.getElementById('madoxNotificationList');
+      if (listEl && listEl.querySelectorAll('.mx-notif-item').length === 0) {
+        listEl.innerHTML = renderNotifEmptyState();
+      }
+
+      if (notifId && notifId !== 'notif_default') {
+        try {
+          const token = localStorage.getItem('matip_token');
+          await fetch('/api/v1/notifications/' + encodeURIComponent(notifId), {
+            method: 'DELETE',
+            headers: token ? { 'Authorization': 'Bearer ' + token } : {},
+            credentials: 'same-origin'
+          });
+        } catch (err) {}
+      }
     }
 
     async function markAllNotificationsRead(e) {
       if (e) e.stopPropagation();
       const badgeEl = document.getElementById('topbarNotifBadge');
-      if (badgeEl) badgeEl.style.display = 'none';
+      if (badgeEl) {
+        badgeEl.textContent = '0';
+        badgeEl.style.display = 'none';
+      }
       const dots = document.querySelectorAll('.mx-notif-unread-dot');
       dots.forEach(function(d) { d.remove(); });
+      const actionHolders = document.querySelectorAll('.mx-notif-action-holder');
+      actionHolders.forEach(function(holder) {
+        holder.innerHTML = '<span class="mx-notif-read-label" style="font-size: 0.72rem; color: #9E8C8C; font-weight: 500;">Read</span>';
+      });
+      const items = document.querySelectorAll('.mx-notif-item');
+      items.forEach(function(it) {
+        it.style.background = 'transparent';
+        it.classList.remove('is-unread');
+        it.classList.add('is-read');
+      });
       try {
         const token = localStorage.getItem('matip_token');
         await fetch('/api/v1/notifications/read-all', {
@@ -973,38 +1192,113 @@ export function renderAppShell(
     function handleNotificationItemClick(e, el) {
       if (e) e.stopPropagation();
       const notifId = decodeURIComponent(el.getAttribute('data-notif-id') || '');
-      const dest = decodeURIComponent(el.getAttribute('data-dest') || '/marketplace');
+      const dest = decodeURIComponent(el.getAttribute('data-dest') || '#');
       handleNotificationClick(e, notifId, dest);
     }
 
     async function handleNotificationClick(e, notificationId, destRoute) {
       if (e) e.stopPropagation();
-      const item = e.currentTarget;
-      if (item) {
-        const dot = item.querySelector('.mx-notif-unread-dot');
-        if (dot) dot.remove();
-      }
-      const badgeEl = document.getElementById('topbarNotifBadge');
-      if (badgeEl && badgeEl.style.display !== 'none') {
-        const cur = parseInt(badgeEl.textContent || '1', 10);
-        if (cur <= 1) {
-          badgeEl.style.display = 'none';
-        } else {
-          badgeEl.textContent = (cur - 1).toString();
-        }
-      }
-      if (notificationId && notificationId !== 'notif_default') {
-        try {
-          const token = localStorage.getItem('matip_token');
-          fetch('/api/v1/notifications/' + encodeURIComponent(notificationId) + '/read', {
-            method: 'POST',
-            headers: token ? { 'Authorization': 'Bearer ' + token } : {},
-            credentials: 'same-origin'
-          }).catch(function() {});
-        } catch (err) {}
+      if (notificationId) {
+        markSingleNotifRead(null, encodeURIComponent(notificationId));
       }
       if (destRoute && destRoute !== '#' && destRoute !== window.location.pathname) {
         window.location.href = destRoute;
+      }
+    }
+
+    // Need Help Modal Handlers
+    function openNeedHelpModal() {
+      const modal = document.getElementById('needHelpModal');
+      if (modal) {
+        modal.style.display = 'flex';
+        const subjInput = document.getElementById('helpTicketSubject');
+        if (subjInput) subjInput.focus();
+      }
+    }
+
+    function closeNeedHelpModal() {
+      const modal = document.getElementById('needHelpModal');
+      if (modal) modal.style.display = 'none';
+      const alertEl = document.getElementById('helpTicketAlert');
+      if (alertEl) alertEl.style.display = 'none';
+    }
+
+    async function submitNeedHelpComplaint(e) {
+      if (e) e.preventDefault();
+      const alertEl = document.getElementById('helpTicketAlert');
+      const submitBtn = document.getElementById('helpTicketSubmitBtn');
+      const category = (document.getElementById('helpTicketCategory') || {}).value || 'GENERAL';
+      const subject = (document.getElementById('helpTicketSubject') || {}).value || '';
+      const priority = (document.getElementById('helpTicketPriority') || {}).value || 'MEDIUM';
+      const message = (document.getElementById('helpTicketMessage') || {}).value || '';
+
+      if (!subject.trim() || !message.trim()) {
+        if (alertEl) {
+          alertEl.style.display = 'block';
+          alertEl.style.background = '#fef2f2';
+          alertEl.style.color = '#991b1b';
+          alertEl.style.border = '1px solid #fecaca';
+          alertEl.textContent = 'Please enter both a subject and details for your complaint.';
+        }
+        return;
+      }
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Submitting...';
+      }
+
+      try {
+        const token = localStorage.getItem('matip_token');
+        const res = await fetch('/api/v1/support/tickets', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+          },
+          body: JSON.stringify({ category, subject, priority, description: message, message }),
+          credentials: 'same-origin'
+        });
+
+        const data = await res.json().catch(function() { return {}; });
+
+        if (res.ok && data && (data.success || data.ticketId || data.ticket)) {
+          const ticketRef = (data.ticket && data.ticket.ticketId) || data.ticketId || ('TIC-' + Date.now().toString().slice(-6));
+          if (alertEl) {
+            alertEl.style.display = 'block';
+            alertEl.style.background = '#ecfdf5';
+            alertEl.style.color = '#065f46';
+            alertEl.style.border = '1px solid #a7f3d0';
+            alertEl.innerHTML = '<strong>Complaint submitted successfully!</strong><br/>Ticket Ref: <span style="font-family: monospace; font-weight: 700;">' + ticketRef + '</span>. Our support team will review it shortly.';
+          }
+          const form = document.getElementById('needHelpForm');
+          if (form) form.reset();
+          setTimeout(function() {
+            closeNeedHelpModal();
+            if (alertEl) alertEl.style.display = 'none';
+          }, 3500);
+        } else {
+          if (alertEl) {
+            alertEl.style.display = 'block';
+            alertEl.style.background = '#fef2f2';
+            alertEl.style.color = '#991b1b';
+            alertEl.style.border = '1px solid #fecaca';
+            alertEl.textContent = data.message || 'Unable to submit your complaint at this time. Please try again.';
+          }
+        }
+      } catch (err) {
+        if (alertEl) {
+          alertEl.style.display = 'block';
+          alertEl.style.background = '#fef2f2';
+          alertEl.style.color = '#991b1b';
+          alertEl.style.border = '1px solid #fecaca';
+          alertEl.textContent = 'Connection error. Please try again.';
+        }
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Submit Complaint';
+        }
       }
     }
 
@@ -1057,6 +1351,18 @@ export function renderAppShell(
     window.selectAppLanguage = selectAppLanguage;
     window.handleLogout = handleLogout;
     window.handleNotificationItemClick = handleNotificationItemClick;
+    window.handleNotificationClick = handleNotificationClick;
+    window.markSingleNotifRead = markSingleNotifRead;
+    window.deleteSingleNotif = deleteSingleNotif;
+    window.markAllNotificationsRead = markAllNotificationsRead;
+    window.fetchNotifications = fetchNotifications;
+    window.openNeedHelpModal = openNeedHelpModal;
+    window.closeNeedHelpModal = closeNeedHelpModal;
+    window.submitNeedHelpComplaint = submitNeedHelpComplaint;
+
+    document.addEventListener('DOMContentLoaded', function() {
+      fetchNotifications();
+    });
 
     try {
       if (localStorage.getItem('madox_theme') === 'dark') {

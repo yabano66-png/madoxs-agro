@@ -577,37 +577,7 @@ export function renderOrganizationDashboard(data: any, userContext: any): string
       </section>
     </div>
 
-    <!-- Floating Need help? Button -->
-    <a href="/support" id="org-need-help-fab" style="position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 880; display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.65rem 1.15rem; border-radius: 9999px; background: var(--mx-brand-accent); color: #ffffff; font-weight: 700; font-size: 0.9rem; text-decoration: none; box-shadow: 0 10px 25px -5px rgba(21, 150, 106, 0.45);">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
-      </svg>
-      <span>Need help?</span>
-    </a>
 
-    <!-- Order & Wallet Activity Notification Toast -->
-    <div id="org-notif-prompt" style="position: fixed; bottom: 5rem; right: 1.5rem; max-width: 380px; width: calc(100% - 3rem); background: var(--mx-surface); border: 1px solid var(--mx-border); border-radius: var(--mx-radius-lg); padding: 1.15rem 1.25rem; box-shadow: var(--mx-shadow-lg); z-index: 900; display: flex; flex-direction: column; gap: 0.85rem;">
-      <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem;">
-        <div style="display: flex; gap: 0.75rem; align-items: flex-start;">
-          <div style="width: 36px; height: 36px; border-radius: 50%; background: var(--mx-brand-accent-light); color: var(--mx-brand-accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-            ${renderIcon('bell', { size: 18 })}
-          </div>
-          <div>
-            <div style="font-weight: 700; font-size: 0.925rem; color: var(--mx-text-heading); margin-bottom: 0.2rem;">Stay on top of organization orders</div>
-            <div style="font-size: 0.8rem; color: var(--mx-text-secondary); line-height: 1.45;">
-              Get real-time updates for trade settlements, farmer disbursements, and order fulfillments.
-            </div>
-          </div>
-        </div>
-        <button type="button" onclick="dismissOrgNotifPrompt()" aria-label="Close notification prompt" style="background: transparent; border: none; color: var(--mx-text-muted); cursor: pointer; padding: 0.15rem;">
-          ${renderIcon('x', { size: 16 })}
-        </button>
-      </div>
-      <div style="display: flex; justify-content: flex-end; gap: 0.65rem;">
-        <button type="button" class="mx-btn mx-btn-ghost mx-btn-sm" onclick="dismissOrgNotifPrompt()">Not now</button>
-        <button type="button" class="mx-btn mx-btn-primary mx-btn-sm" onclick="enableOrgNotifications()">Turn on</button>
-      </div>
-    </div>
 
     <!-- Organization Add Input / Commodity Modal -->
     <div id="org-new-listing-modal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); z-index: 1000; align-items: center; justify-content: center; padding: 1rem; overflow-y: auto;">

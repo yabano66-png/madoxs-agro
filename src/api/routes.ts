@@ -7252,7 +7252,14 @@ self.addEventListener('fetch', (event) => {
           const context = authService.getAuthContext(token);
           if (!context) throw new Error('Invalid session');
           const body = await readBody();
-          const ticket = customerCareService.createTicket(body, context);
+          const ticketPayload = {
+            ...body,
+            category: body.category || 'GENERAL',
+            subject: body.subject || 'Support Inquiry',
+            description: body.description || body.message || body.details || '',
+            priority: body.priority || 'MEDIUM'
+          };
+          const ticket = customerCareService.createTicket(ticketPayload, context);
           return sendJson(201, { success: true, ticket, ticketId: ticket.ticketId });
         } catch (err: any) {
           return sendJson(400, { error: err.message });
@@ -8106,6 +8113,26 @@ self.addEventListener('fetch', (event) => {
         } catch (err: any) {
           const status = err.message.includes('Access denied') ? 403 : (err.message.includes('not found') ? 404 : 400);
           return sendJson(status, { error: err.message });
+        }
+      }
+
+      // REST API: DELETE /api/v1/notifications/:id or POST /api/v1/notifications/:id/delete
+      if ((method === 'DELETE' || method === 'POST') && url.pathname.match(/^\/api\/v1\/notifications\/([^\/]+)(?:\/delete)?$/)) {
+        const match = url.pathname.match(/^\/api\/v1\/notifications\/([^\/]+)(?:\/delete)?$/)!;
+        const notificationId = decodeURIComponent(match[1]);
+        if (notificationId !== 'read-all' && notificationId !== 'dispatch' && notificationId !== 'preferences' && notificationId !== 'unread-count') {
+          const token = getSessionToken();
+          if (!token) return sendJson(401, { error: 'Authentication required' });
+          try {
+            const context = authService.getAuthContext(token);
+            if (!context) throw new Error('Invalid session');
+            const deleted = notificationService.deleteNotification(notificationId, context);
+            const unreadCount = notificationService.getUnreadCount(context.party.partyId);
+            return sendJson(200, { success: true, deleted, unreadCount });
+          } catch (err: any) {
+            const status = err.message.includes('Access denied') ? 403 : 400;
+            return sendJson(status, { error: err.message });
+          }
         }
       }
 

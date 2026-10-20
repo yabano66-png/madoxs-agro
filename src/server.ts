@@ -593,25 +593,6 @@ async function bootstrap() {
     updatedAt: '2026-10-14T11:45:00Z'
   });
 
-  // Seed initial Admin Broadcast Notification matching reference design
-  const oneDayAgo = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-  for (const p of repo.getAllParties()) {
-    repo.saveNotification({
-      notificationId: `notif_admin_broadcast_${p.partyId}`,
-      recipientPartyId: p.partyId,
-      category: 'PLATFORM_ANNOUNCEMENT',
-      eventType: 'SYSTEM_ANNOUNCEMENT',
-      priority: 'NORMAL',
-      title: 'Share on Facebook and Instagram',
-      message: 'You can share your product listings on Farmzy with your Friends on Facebook and Instagram to attract more buyers.',
-      destinationRoute: '/marketplace',
-      isRead: false,
-      isAnnouncement: true,
-      channels: ['IN_APP'],
-      deliveryStatus: 'DELIVERED',
-      createdAt: oneDayAgo
-    });
-  }
 
   // Seed Warehouses, Certified Lot & Marketplace Listing
   const wh1Id = 'wh_zaria_01';

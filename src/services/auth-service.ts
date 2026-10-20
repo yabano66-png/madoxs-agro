@@ -408,23 +408,6 @@ export class AuthService {
         termsVersion: user.termsVersion
       });
 
-      // 15b. Seed initial system welcome / admin broadcast notification matching reference design
-      this.repository.saveNotification({
-        notificationId: `notif_broadcast_${createdPartyId}`,
-        recipientPartyId: createdPartyId,
-        category: 'PLATFORM_ANNOUNCEMENT',
-        eventType: 'SYSTEM_ANNOUNCEMENT',
-        priority: 'NORMAL',
-        title: 'Share on Facebook and Instagram',
-        message: 'You can share your product listings on Farmzy with your Friends on Facebook and Instagram to attract more buyers.',
-        destinationRoute: '/marketplace',
-        isRead: false,
-        isAnnouncement: true,
-        channels: ['IN_APP'],
-        deliveryStatus: 'DELIVERED',
-        createdAt: new Date(Date.now() - 24 * 3600 * 1000).toISOString()
-      });
-
       // 16. Generate and dispatch initial OTP
       const otp = await this.generateAndDispatchOtp(user.userId, normalizedPhone, 'PHONE');
 
