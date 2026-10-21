@@ -1,4 +1,4 @@
-import { renderAppShell } from '../components/shell.ts';
+import { renderAppShell, escapeHtml } from '../components/shell.ts';
 import { renderCard } from '../components/cards.ts';
 import { renderButton } from '../components/buttons.ts';
 import { renderBadge } from '../components/badges.ts';
