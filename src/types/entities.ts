@@ -1049,6 +1049,9 @@ export interface MarketplaceListing {
   currency: string;
   deliveryTerms: 'EX_WAREHOUSE' | 'FOB_FARM_GATE' | 'DELIVERED_BUYER';
   stateProvince: string;
+  commodityPhotoUrl?: string;
+  photoUrl?: string;
+  minOrderQuantityMt?: number;
   status: ListingStatus;
   createdAt: string;
   expiresAt?: string;

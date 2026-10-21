@@ -2702,7 +2702,7 @@ self.addEventListener('fetch', (event) => {
             ? repo.getAllEnrolledFarmers()
             : Array.from(((repo as any).vendorEnrolledFarmers || new Map()).values())
           ).filter((f: any) => f.vendorPartyId === orgPartyId || f.vendorPartyId === context.user.partyId || f.vendorPartyId === orgId);
-          const subscriptionPolicy = repo.getVendorSubscriptionPolicy();
+          const subscriptionPolicy = repo.getOrganizationSubscriptionPolicy();
 
           return sendHtml(200, renderOrganizationDashboard({
             ...profile,
@@ -3503,6 +3503,44 @@ self.addEventListener('fetch', (event) => {
         }
       }
 
+      if (method === 'GET' && (url.pathname === '/api/v1/organization/subscription-policy' || url.pathname === '/api/v1/admin/organization-subscription-policy')) {
+        const token = getSessionToken();
+        if (!token) return sendJson(401, { error: 'Authentication required' });
+        try {
+          const context = authService.getAuthContext(token);
+          if (!context) throw new Error('Invalid session');
+          if (url.pathname === '/api/v1/admin/organization-subscription-policy' && !context.roles.includes('MADOX_ADMIN')) {
+            return sendJson(403, { error: 'Access Denied: Only Super Admin (MADOX_ADMIN) can manage organization subscription policy.' });
+          }
+          const policy = repo.getOrganizationSubscriptionPolicy();
+          return sendJson(200, { success: true, policy, ...policy });
+        } catch (err: any) {
+          return sendJson(err.message.includes('Access Denied') ? 403 : 401, { error: err.message });
+        }
+      }
+
+      if ((method === 'PUT' || method === 'POST') && url.pathname === '/api/v1/admin/organization-subscription-policy') {
+        const token = getSessionToken();
+        if (!token) return sendJson(401, { error: 'Authentication required' });
+        try {
+          const context = authService.getAuthContext(token);
+          if (!context) throw new Error('Invalid session');
+          if (!context.roles.includes('MADOX_ADMIN')) {
+            repo.recordAudit('AUTH_DENIED', context.user.userId, {
+              action: 'update_organization_subscription_policy',
+              resource: 'organization_subscription_policy',
+              reason: 'Only Super Admin (MADOX_ADMIN) can update organization subscription policy.'
+            });
+            return sendJson(403, { error: 'Access Denied: Only Super Admin (MADOX_ADMIN) has the right to manage organization subscription plans.' });
+          }
+          const body = await readBody();
+          const updatedPolicy = repo.updateOrganizationSubscriptionPolicy(body, context.user.userId);
+          return sendJson(200, { success: true, policy: updatedPolicy, ...updatedPolicy });
+        } catch (err: any) {
+          return sendJson(err.message.includes('Access Denied') ? 403 : 400, { error: err.message });
+        }
+      }
+
       if (method === 'GET' && (url.pathname === '/vendor-workspace' || url.pathname === '/vendors' || url.pathname === '/vendor' || url.pathname === '/vendor-subscription')) {
         try {
           let token = getSessionToken();
@@ -3660,15 +3698,16 @@ self.addEventListener('fetch', (event) => {
           
           const minPriceParam = url.searchParams.get('minPrice');
           const maxPriceParam = url.searchParams.get('maxPrice');
+          const minStockParam = url.searchParams.get('minStock');
           const sortByParam = url.searchParams.get('sortBy') as any;
           const filters = {
             commodityCode: url.searchParams.get('commodityCode') || undefined,
             vendorPartyId: url.searchParams.get('vendorPartyId') || undefined,
-            stateProvince: url.searchParams.get('stateProvince') || undefined,
             searchQuery: url.searchParams.get('searchQuery') || undefined,
             minPrice: minPriceParam && minPriceParam.trim() !== '' ? Number(minPriceParam) : undefined,
             maxPrice: maxPriceParam && maxPriceParam.trim() !== '' ? Number(maxPriceParam) : undefined,
-            sortBy: ['newest', 'price_asc', 'price_desc', 'qty_desc'].includes(sortByParam) ? sortByParam : 'newest'
+            minStock: minStockParam && minStockParam.trim() !== '' ? Number(minStockParam) : undefined,
+            sortBy: ['newest', 'oldest', 'price_asc', 'price_desc', 'qty_desc', 'name_asc'].includes(sortByParam) ? sortByParam : 'newest'
           };
           const listings = marketplaceService.searchListings(context, filters);
           const cart = marketplaceService.getCart(context);
@@ -3701,17 +3740,31 @@ self.addEventListener('fetch', (event) => {
           if (!context) throw new Error('Invalid session');
           const minPriceParam = url.searchParams.get('minPrice');
           const maxPriceParam = url.searchParams.get('maxPrice');
+          const minStockParam = url.searchParams.get('minStock');
           const sortByParam = url.searchParams.get('sortBy') as any;
           const listings = marketplaceService.searchListings(context, {
             commodityCode: url.searchParams.get('commodityCode') || undefined,
             vendorPartyId: url.searchParams.get('vendorPartyId') || undefined,
-            stateProvince: url.searchParams.get('stateProvince') || undefined,
             searchQuery: url.searchParams.get('searchQuery') || undefined,
             minPrice: minPriceParam && minPriceParam.trim() !== '' ? Number(minPriceParam) : undefined,
             maxPrice: maxPriceParam && maxPriceParam.trim() !== '' ? Number(maxPriceParam) : undefined,
-            sortBy: ['newest', 'price_asc', 'price_desc', 'qty_desc'].includes(sortByParam) ? sortByParam : 'newest'
+            minStock: minStockParam && minStockParam.trim() !== '' ? Number(minStockParam) : undefined,
+            sortBy: ['newest', 'oldest', 'price_asc', 'price_desc', 'qty_desc', 'name_asc'].includes(sortByParam) ? sortByParam : 'newest'
           });
           return sendJson(200, { success: true, listings });
+        } catch (err: any) {
+          return sendJson(err.message.includes('Access Denied') ? 403 : 400, { error: err.message });
+        }
+      }
+
+      if (method === 'DELETE' && (url.pathname === '/api/v1/marketplace/cart' || url.pathname === '/api/v1/marketplace/cart/clear')) {
+        const token = getSessionToken();
+        if (!token) return sendJson(401, { error: 'Authentication required' });
+        try {
+          const context = authService.getAuthContext(token);
+          if (!context) throw new Error('Invalid session');
+          marketplaceService.clearCart(context);
+          return sendJson(200, { success: true, message: 'Cart cleared successfully' });
         } catch (err: any) {
           return sendJson(err.message.includes('Access Denied') ? 403 : 400, { error: err.message });
         }
@@ -5712,6 +5765,125 @@ self.addEventListener('fetch', (event) => {
           if (!context) throw new Error('Invalid session');
           const result = await paymentService.verifyPayment(reference, context);
           return sendJson(200, { success: true, ...result });
+        } catch (err: any) {
+          return sendJson(err.message.includes('Access Denied') ? 403 : 400, { error: err.message });
+        }
+      }
+
+      // REST API: POST /api/v1/payments/wallet-pay (Module 7: Direct Wallet Checkout)
+      if (method === 'POST' && url.pathname === '/api/v1/payments/wallet-pay') {
+        const token = getSessionToken();
+        if (!token) return sendJson(401, { error: 'Authentication required' });
+        try {
+          const context = authService.getAuthContext(token);
+          if (!context) throw new Error('Invalid session');
+          const body = await readBody();
+          const orderId = body.orderId;
+          const order = repo.getOrder(orderId);
+          if (!order) return sendJson(404, { error: `Order '${orderId}' not found.` });
+
+          const buyerPartyId = order.buyerPartyId || context.user.partyId;
+          let buyerWallet = repo.getWalletByPartyId(buyerPartyId);
+          if (!buyerWallet) {
+            buyerWallet = settlementService.getOrCreateAuthenticWallet(buyerPartyId, order.currency || 'NGN');
+          }
+
+          const amountDue = Number(body.amount || order.totalOrderValue || 0);
+          if (buyerWallet.availableBalance < amountDue) {
+            return sendJson(400, {
+              error: `Insufficient wallet balance. Available: ₦${buyerWallet.availableBalance.toLocaleString()}, Required: ₦${amountDue.toLocaleString()}. Please fund your wallet or select another payment method.`
+            });
+          }
+
+          // Debit buyer wallet
+          const balanceBefore = buyerWallet.availableBalance;
+          buyerWallet.availableBalance = Math.round((buyerWallet.availableBalance - amountDue) * 100) / 100;
+          buyerWallet.updatedAt = new Date().toISOString();
+          repo.updateWallet(buyerWallet);
+
+          const now = new Date().toISOString();
+          const ref = `wal_pay_${randomUUID().split('-')[0]}`;
+          repo.recordWalletLedgerEntry({
+            entryId: `wle_${randomUUID().split('-')[0]}`,
+            walletId: buyerWallet.walletId,
+            entryType: 'DEBIT',
+            amount: amountDue,
+            balanceBefore,
+            balanceAfter: buyerWallet.availableBalance,
+            referenceTransactionId: ref,
+            referenceType: 'ORDER_PAYMENT',
+            referenceId: order.orderId,
+            narration: `Order ${order.orderNumber} payment via Madox Digital Wallet`,
+            description: `Order ${order.orderNumber} payment via Madox Digital Wallet`,
+            createdAt: now,
+            timestamp: now
+          });
+
+          // Credit vendor wallet
+          const vendorPartyId = order.sellerPartyId;
+          let vendorWallet = repo.getWalletByPartyId(vendorPartyId);
+          if (!vendorWallet) {
+            vendorWallet = settlementService.getOrCreateAuthenticWallet(vendorPartyId, order.currency || 'NGN');
+          }
+          const vBefore = vendorWallet.availableBalance;
+          const vendorAmount = Number(order.subtotal || amountDue);
+          vendorWallet.availableBalance = Math.round((vendorWallet.availableBalance + vendorAmount) * 100) / 100;
+          vendorWallet.updatedAt = now;
+          repo.updateWallet(vendorWallet);
+
+          repo.recordWalletLedgerEntry({
+            entryId: `wle_${randomUUID().split('-')[0]}`,
+            walletId: vendorWallet.walletId,
+            entryType: 'CREDIT',
+            amount: vendorAmount,
+            balanceBefore: vBefore,
+            balanceAfter: vendorWallet.availableBalance,
+            referenceTransactionId: ref,
+            referenceType: 'ORDER_PAYMENT',
+            referenceId: order.orderId,
+            narration: `Payment received for order ${order.orderNumber} from buyer ${buyerPartyId}`,
+            description: `Payment received for order ${order.orderNumber}`,
+            createdAt: now,
+            timestamp: now
+          });
+
+          // Mark order as PAID and CONFIRMED
+          order.paymentStatus = 'PAID';
+          order.status = 'CONFIRMED';
+          order.updatedAt = now;
+          repo.saveOrder(order);
+
+          repo.saveOrderTimelineEvent({
+            eventId: `evt_${randomUUID().split('-')[0]}`,
+            orderId: order.orderId,
+            eventType: 'PAYMENT_CONFIRMED',
+            timestamp: now,
+            title: 'Payment Confirmed (Digital Wallet)',
+            description: `Payment of ₦${amountDue.toLocaleString()} successfully debited from Madox digital wallet. Ref: ${ref}`
+          });
+
+          // Save PaymentTransaction record
+          const tx = {
+            transactionId: `tx_${randomUUID().split('-')[0]}`,
+            transactionReference: ref,
+            orderId: order.orderId,
+            payerPartyId: buyerPartyId,
+            payeePartyId: vendorPartyId,
+            amount: amountDue,
+            currency: order.currency || 'NGN',
+            paymentMethod: 'WALLET_BALANCE',
+            status: 'SUCCESSFUL',
+            paidAt: now,
+            verifiedAt: now,
+            createdAt: now,
+            updatedAt: now
+          };
+          repo.savePaymentTransaction(tx as any);
+
+          // Clear buyer's procurement cart
+          try { marketplaceService.clearCart(context); } catch {}
+
+          return sendJson(200, { success: true, order, transaction: tx });
         } catch (err: any) {
           return sendJson(err.message.includes('Access Denied') ? 403 : 400, { error: err.message });
         }

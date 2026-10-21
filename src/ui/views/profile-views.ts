@@ -143,7 +143,7 @@ export function renderProfilePage(profile: UserProfileView): string {
         variant: 'destructive',
         icon: 'logout',
         fullWidth: true,
-        onClick: 'handleLogout()'
+        onClick: 'handleLogoutAll()'
       })}
     </div>
   `;

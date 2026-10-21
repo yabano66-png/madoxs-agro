@@ -758,7 +758,7 @@ describe('Madox Multi-Language Engine, Account Types & Vendor Verification Flow'
     assert.ok(vendorHtml.includes('No inputs listed'));
     assert.ok(vendorHtml.includes('Add agricultural inputs for sale to farmers and buyers'));
     assert.ok(vendorHtml.includes('Add Input'));
-    assert.ok(vendorHtml.includes('Stay on top of your orders'));
+    assert.ok(vendorHtml.includes('Need help?'));
 
     // 3. Added Madox features in dashboard & sidebar
     assert.ok(vendorHtml.includes('Commodity Marketplace'));

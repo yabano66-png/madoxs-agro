@@ -146,9 +146,18 @@ export const MADOX_NAVIGATION_GROUPS: NavGroupConfig[] = [
     ]
   },
   {
+    title: 'Farms & Production',
+    items: [
+      { id: 'farms', label: 'Farms & Land Registry', url: '/farms', icon: 'map', allowedRoles: ['MADOX_ADMIN', 'FARMER', 'FIELD_OFFICER', 'ORGANIZATION_ADMIN'] },
+      { id: 'production', label: 'Crop Cycles & Yields', url: '/production', icon: 'leaf', allowedRoles: ['MADOX_ADMIN', 'FARMER', 'FIELD_OFFICER', 'ORGANIZATION_ADMIN'] }
+    ]
+  },
+  {
     title: 'Accounts & Staff Governance',
     items: [
       { id: 'admin_users', label: 'User Directory & Staff Roles', url: '/admin/users', icon: 'users', allowedRoles: ['MADOX_ADMIN'] },
+      { id: 'admin_settings', label: 'System Settings & Config', url: '/admin/settings', icon: 'settings', allowedRoles: ['MADOX_ADMIN'] },
+      { id: 'admin_backups', label: 'Backups & Disaster Recovery', url: '/admin/backups', icon: 'database', allowedRoles: ['MADOX_ADMIN'] },
       { id: 'organizations', label: 'Organizations & Partners', url: '/organizations', icon: 'building', allowedRoles: ['MADOX_ADMIN', 'ORGANIZATION_ADMIN', 'COOPERATIVE', 'PROGRAMME_MANAGER', 'NGO_MANAGER'] },
       { id: 'participants', label: 'Registered Farmers', url: '/participants', icon: 'users', allowedRoles: ['MADOX_ADMIN', 'ORGANIZATION_ADMIN', 'COOPERATIVE', 'PROGRAMME_MANAGER', 'NGO_MANAGER', 'FIELD_OFFICER'] }
     ]
@@ -233,7 +242,7 @@ export function renderAppShell(
   const resolvedAccountType = rawUser.accountType || (
     resolvedRoles.includes('ORGANIZATION_ADMIN') || resolvedRoles.includes('COOPERATIVE') || resolvedRoles.includes('PROGRAMME_MANAGER') || resolvedRoles.includes('NGO_MANAGER')
       ? 'ORGANIZATION'
-      : (resolvedRoles.includes('SUPPLIER') || resolvedRoles.includes('FARMER') ? 'VENDOR' : 'PERSONAL')
+      : (resolvedRoles.includes('SUPPLIER') ? 'VENDOR' : (rawUser.accountType || ''))
   );
 
   const isOrganizationSidebar = !isSuperAdmin && (
@@ -247,11 +256,14 @@ export function renderAppShell(
   const isVendorSidebar = !isSuperAdmin && !isOrganizationSidebar && (
     resolvedAccountType === 'VENDOR' ||
     activeRoleLabel === 'SUPPLIER' ||
-    activeRoleLabel === 'FARMER' ||
     activeId.startsWith('vendor_')
   );
 
-  const isPersonalSidebar = !isSuperAdmin && !isOrganizationSidebar && !isVendorSidebar;
+  const isPersonalSidebar = !isSuperAdmin && !isOrganizationSidebar && !isVendorSidebar && (
+    resolvedAccountType === 'PERSONAL' ||
+    activeRoleLabel === 'BUYER' ||
+    activeId.startsWith('personal_')
+  );
 
   const vendorPromoPolicy = (rawUser as any).subscriptionPolicy || {};
   const promoEnabled = vendorPromoPolicy.freePromotionEnabled !== undefined ? Boolean(vendorPromoPolicy.freePromotionEnabled) : true;
@@ -637,15 +649,57 @@ export function renderAppShell(
             <span>Help</span>
           </a>
 
-          <!-- 5. Profile Link -->
-          <a href="/profile" title="Profile" aria-label="Profile" style="display: inline-flex; align-items: center; gap: 0.4rem; text-decoration: none; color: #5C2E2E; font-size: 0.92rem; font-weight: 500;">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10"/>
-              <circle cx="12" cy="10" r="3"/>
-              <path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/>
-            </svg>
-            <span>Profile</span>
-          </a>
+          <!-- 5. Account Menu Dropdown -->
+          <div class="mx-account-menu-wrapper" style="position: relative; display: inline-flex; align-items: center;">
+            <button type="button" id="topbarAccountMenuBtn" onclick="toggleAccountMenu(event)" title="Account Menu" aria-label="Account Menu" style="background: transparent; border: none; padding: 0; display: inline-flex; align-items: center; gap: 0.4rem; color: #5C2E2E; font-size: 0.92rem; font-weight: 600; cursor: pointer;">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"/>
+                <circle cx="12" cy="10" r="3"/>
+                <path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/>
+              </svg>
+              <span>Account</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div id="madoxAccountMenu" style="display: none; position: absolute; right: 0; top: calc(100% + 10px); background: #ffffff; border: 1px solid var(--mx-border); border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,0.15); width: 230px; z-index: 10001; padding: 6px; font-family: var(--mx-font-sans, inherit);">
+              <div style="padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--mx-border); margin-bottom: 4px;">
+                <div style="font-weight: 700; font-size: 0.88rem; color: var(--mx-text-heading);">${displayName}</div>
+                <div style="font-size: 0.75rem; color: var(--mx-text-muted);">${escapeHtml(rawUser.email || '')}</div>
+              </div>
+              <a href="/profile" style="display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; color: #1e293b; text-decoration: none; font-size: 0.85rem; border-radius: 6px; font-weight: 500;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='transparent'">
+                ${renderIcon('user', { size: 16 })}
+                <span>Profile &amp; KYC</span>
+              </a>
+              <a href="javascript:void(0)" onclick="promptAppChangePassword()" style="display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; color: #1e293b; text-decoration: none; font-size: 0.85rem; border-radius: 6px; font-weight: 500;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='transparent'">
+                ${renderIcon('lock', { size: 16 })}
+                <span>Change Password</span>
+              </a>
+              <a href="javascript:void(0)" onclick="toggleNotificationPopover(event); toggleAccountMenu(event);" style="display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; color: #1e293b; text-decoration: none; font-size: 0.85rem; border-radius: 6px; font-weight: 500;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='transparent'">
+                ${renderIcon('bell', { size: 16 })}
+                <span>Notifications</span>
+              </a>
+              <a href="javascript:void(0)" onclick="toggleLangDropdown(event); toggleAccountMenu(event);" style="display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; color: #1e293b; text-decoration: none; font-size: 0.85rem; border-radius: 6px; font-weight: 500;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='transparent'">
+                ${renderIcon('globe', { size: 16 })}
+                <span>Change Language</span>
+              </a>
+              <a href="javascript:void(0)" onclick="toggleAppTheme();" style="display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; color: #1e293b; text-decoration: none; font-size: 0.85rem; border-radius: 6px; font-weight: 500;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='transparent'">
+                ${renderIcon('sun', { size: 16 })}
+                <span>Dark / Light Mode</span>
+              </a>
+              <a href="/support" style="display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; color: #1e293b; text-decoration: none; font-size: 0.85rem; border-radius: 6px; font-weight: 500;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='transparent'">
+                ${renderIcon('phone', { size: 16 })}
+                <span>Help</span>
+              </a>
+              <div style="border-top: 1px solid var(--mx-border); margin: 4px 0;"></div>
+              <a href="javascript:void(0)" onclick="handleLogout()" style="display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; color: #475569; text-decoration: none; font-size: 0.85rem; border-radius: 6px; font-weight: 600;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='transparent'">
+                ${renderIcon('logout', { size: 16 })}
+                <span>Sign Out</span>
+              </a>
+              <a href="javascript:void(0)" onclick="handleLogoutAll()" style="display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; color: #dc2626; text-decoration: none; font-size: 0.85rem; border-radius: 6px; font-weight: 600;" onmouseover="this.style.background='#fef2f2'" onmouseout="this.style.background='transparent'">
+                ${renderIcon('logout', { size: 16 })}
+                <span>Sign Out of All Devices</span>
+              </a>
+            </div>
+          </div>
         </div>
       </header>
 
@@ -919,25 +973,95 @@ export function renderAppShell(
       }
     }
 
+    async function handleLogoutAll() {
+      if (!confirm('Are you sure you want to sign out of all active devices? You will need to log in again on all your devices.')) return;
+      const token = localStorage.getItem('matip_token');
+      try {
+        localStorage.removeItem('matip_token');
+        sessionStorage.clear();
+        document.cookie = 'matip_session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0;';
+        document.cookie = 'matip_token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0;';
+        await fetch('/api/v1/auth/logout-all', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+          },
+          credentials: 'same-origin'
+        });
+      } catch (err) {
+        console.warn('Logout-all notice:', err);
+      } finally {
+        window.location.replace('/login?loggedOutAll=' + Date.now());
+      }
+    }
+
+    async function promptAppChangePassword() {
+      const cur = prompt('Enter your current password:');
+      if (!cur) return;
+      const nw = prompt('Enter new password (min. 8 characters):');
+      if (!nw) return;
+
+      try {
+        const token = localStorage.getItem('matip_token');
+        const res = await fetch('/api/v1/profile/change-password', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+          },
+          body: JSON.stringify({ currentPassword: cur, newPassword: nw }),
+          credentials: 'same-origin'
+        });
+        const data = await res.json();
+        if (data.success) {
+          alert('Password successfully changed.');
+        } else {
+          alert('Error: ' + (data.error || 'Failed to update password.'));
+        }
+      } catch (ex) {
+        alert('Network error: ' + ex.message);
+      }
+    }
+
+    function toggleAccountMenu(e) {
+      if (e) e.stopPropagation();
+      const m = document.getElementById('madoxAccountMenu');
+      if (m) m.style.display = m.style.display === 'none' ? 'block' : 'none';
+      const langMenu = document.getElementById('madoxLangMenu');
+      if (langMenu) langMenu.style.display = 'none';
+      const popover = document.getElementById('madoxNotificationPopover');
+      if (popover) popover.style.display = 'none';
+    }
+
     function toggleLangDropdown(e) {
       if (e) e.stopPropagation();
       const m = document.getElementById('madoxLangMenu');
       if (m) m.style.display = m.style.display === 'none' ? 'block' : 'none';
       const popover = document.getElementById('madoxNotificationPopover');
       if (popover) popover.style.display = 'none';
+      const acctMenu = document.getElementById('madoxAccountMenu');
+      if (acctMenu) acctMenu.style.display = 'none';
     }
 
     function selectAppLanguage(langCode) {
       const m = document.getElementById('madoxLangMenu');
       if (m) m.style.display = 'none';
-      if (window.MadoxI18n && typeof window.MadoxI18n.setLanguage === 'function') {
-        window.MadoxI18n.setLanguage(langCode, false);
-      } else {
-        try { localStorage.setItem('madox_lang', langCode); } catch(e) {}
-        document.cookie = 'madox_lang=' + langCode + '; path=/; max-age=31536000; SameSite=Lax';
-      }
+      try { localStorage.setItem('madox_lang', langCode); } catch(e) {}
+      document.cookie = 'madox_lang=' + langCode + '; path=/; max-age=31536000; SameSite=Lax';
       const lbl = document.getElementById('mxActiveLangLabel');
       if (lbl) lbl.textContent = langCode.toUpperCase();
+      const uid = sessionStorage.getItem('pending_uid') || localStorage.getItem('madox_user_id');
+      fetch('/api/v1/auth/set-language', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ language: langCode, userId: uid || undefined })
+      }).catch(function() {});
+      if (window.MadoxI18n && typeof window.MadoxI18n.setLanguage === 'function') {
+        window.MadoxI18n.setLanguage(langCode, true);
+      } else {
+        window.location.reload();
+      }
     }
 
     document.addEventListener('click', function(e) {
@@ -945,6 +1069,8 @@ export function renderAppShell(
       if (m && !e.target.closest('.mx-lang-dropdown-wrapper')) m.style.display = 'none';
       const p = document.getElementById('madoxNotificationPopover');
       if (p && !e.target.closest('.mx-notif-popover-wrapper')) p.style.display = 'none';
+      const am = document.getElementById('madoxAccountMenu');
+      if (am && !e.target.closest('.mx-account-menu-wrapper')) am.style.display = 'none';
     });
 
     function toggleNotificationPopover(e) {
@@ -954,6 +1080,8 @@ export function renderAppShell(
       const isOpen = popover.style.display === 'block';
       const langMenu = document.getElementById('madoxLangMenu');
       if (langMenu) langMenu.style.display = 'none';
+      const acctMenu = document.getElementById('madoxAccountMenu');
+      if (acctMenu) acctMenu.style.display = 'none';
       popover.style.display = isOpen ? 'none' : 'block';
       if (!isOpen) {
         fetchNotifications();
@@ -1348,8 +1476,11 @@ export function renderAppShell(
     window.toggleAppTheme = toggleAppTheme;
     window.applyAppTheme = applyAppTheme;
     window.toggleLangDropdown = toggleLangDropdown;
+    window.toggleAccountMenu = toggleAccountMenu;
     window.selectAppLanguage = selectAppLanguage;
     window.handleLogout = handleLogout;
+    window.handleLogoutAll = handleLogoutAll;
+    window.promptAppChangePassword = promptAppChangePassword;
     window.handleNotificationItemClick = handleNotificationItemClick;
     window.handleNotificationClick = handleNotificationClick;
     window.markSingleNotifRead = markSingleNotifRead;

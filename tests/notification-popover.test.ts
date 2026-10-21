@@ -10,7 +10,7 @@ describe('Notification Dropdown Popover & Admin Broadcast Feed', () => {
   const authService = new AuthService(repo);
   const notifService = new NotificationCommunicationService(repo);
 
-  it('renders notification button with unread count 1 and popover container matching design', () => {
+  it('renders notification button with clean default state and popover container matching design', () => {
     const html = renderAppShell({
       title: 'Vendor Dashboard',
       content: '<div>Content</div>',
@@ -25,7 +25,7 @@ describe('Notification Dropdown Popover & Admin Broadcast Feed', () => {
     // Check notification button and badge
     assert.ok(html.includes('id="topbar-notif-btn"'), 'Must contain topbar notification button');
     assert.ok(html.includes('id="topbarNotifBadge"'), 'Must contain topbar notification badge');
-    assert.ok(html.includes('>1</span>'), 'Badge must display count 1');
+    assert.ok(html.includes('>0</span>'), 'Default badge must display count 0 until admin sends message');
 
     // Check popover structure
     assert.ok(html.includes('id="madoxNotificationPopover"'), 'Must contain madoxNotificationPopover dropdown');
@@ -34,15 +34,13 @@ describe('Notification Dropdown Popover & Admin Broadcast Feed', () => {
     assert.ok(html.includes('id="markAllReadBtn"'), 'Must contain Mark all read button');
     assert.ok(html.includes('Mark all read'), 'Button must say "Mark all read"');
 
-    // Check list container and exact reference card
+    // Check clean default empty state (no fake messages)
     assert.ok(html.includes('id="madoxNotificationList"'), 'Must contain madoxNotificationList');
-    assert.ok(html.includes('Share on Facebook and Instagram'), 'Must render "Share on Facebook and Instagram" title');
-    assert.ok(html.includes('You can share your product listings on Farmzy with your Friends on Facebook'), 'Must render product share message body');
-    assert.ok(html.includes('1 day ago'), 'Must render timestamp "1 day ago"');
-    assert.ok(html.includes('class="mx-notif-unread-dot"'), 'Must render green unread dot');
+    assert.ok(html.includes('No notifications yet'), 'Must render clean default empty state');
+    assert.ok(html.includes("You're all caught up!"), 'Must reassure user with caught up message');
   });
 
-  it('provisions admin broadcast notification on registration and allows mark-all-read', async () => {
+  it('delivers real admin notification to user and supports mark as read and unread count tracking', async () => {
     const reg = await authService.register({
       firstName: 'Amina',
       lastName: 'Danjuma',
@@ -52,18 +50,35 @@ describe('Notification Dropdown Popover & Admin Broadcast Feed', () => {
       accountType: 'PERSONAL'
     });
 
+    // Initially 0 notifications (clean default)
+    const initialUnread = notifService.getUnreadCount(reg.party.partyId);
+    assert.strictEqual(initialUnread, 0, 'Initial unread count must be 0');
+
+    // Admin sends real broadcast or system notification
+    const dispatchRes = notifService.dispatchNotification({
+      recipientPartyId: reg.party.partyId,
+      recipientUserId: reg.user.userId,
+      eventType: 'SYSTEM_ANNOUNCEMENT',
+      title: 'Platform Maintenance Notice',
+      message: 'Scheduled maintenance will occur tonight at 02:00 UTC.',
+      priority: 'HIGH'
+    });
+    const notif = dispatchRes.notification!;
+    assert.ok(notif && notif.notificationId, 'Must create valid notification');
+
     const notifications = notifService.listUserNotifications(reg.party.partyId);
-    assert.ok(notifications.length >= 1, 'Should have at least 1 notification seeded');
-    const broadcast = notifications.find(n => n.title.includes('Share on Facebook'));
-    assert.ok(broadcast, 'Should have the admin broadcast notification');
-    assert.strictEqual(broadcast.isRead, false, 'Broadcast should initially be unread');
+    assert.strictEqual(notifications.length, 1, 'Should have exactly 1 real notification');
+    assert.strictEqual(notifications[0].isRead, false, 'Notification should initially be unread');
 
     const unreadCountBefore = notifService.getUnreadCount(reg.party.partyId);
-    assert.ok(unreadCountBefore >= 1, 'Unread count should be >= 1');
+    assert.strictEqual(unreadCountBefore, 1, 'Unread count should be 1');
 
-    // Mark all as read
-    const markRes = notifService.markAllAsRead(reg.party.partyId);
-    assert.ok(markRes.updatedCount >= 1, 'Should mark at least 1 notification as read');
+    const session = authService.createSessionForUser(reg.user.userId, ['BUYER']);
+    const ctx = authService.getAuthContext(session.token)!;
+
+    // Mark as read
+    const markRes = notifService.markAsRead(notif.notificationId, ctx);
+    assert.strictEqual(markRes.isRead, true, 'Should mark notification as read');
 
     const unreadCountAfter = notifService.getUnreadCount(reg.party.partyId);
     assert.strictEqual(unreadCountAfter, 0, 'Unread count should become 0');

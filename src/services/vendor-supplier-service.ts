@@ -188,6 +188,9 @@ export class VendorSupplierService {
     const vendorPartyId = context.organization?.organizationId || context.user.partyId;
     const storeMap = (this.repository as any).vendorEnrolledFarmers as Map<string, any> | undefined;
     if (!storeMap) return [];
+    if (context.roles?.includes('MADOX_ADMIN')) {
+      return Array.from(storeMap.values()).sort((a, b) => new Date(b.enrolledAt).getTime() - new Date(a.enrolledAt).getTime());
+    }
     return Array.from(storeMap.values())
       .filter(f => f.vendorPartyId === vendorPartyId)
       .sort((a, b) => new Date(b.enrolledAt).getTime() - new Date(a.enrolledAt).getTime());
@@ -207,7 +210,11 @@ export class VendorSupplierService {
       assignedHectares: number;
       latitude: number;
       longitude: number;
+      farmerPhotoDataUrl?: string;
       farmPhotoDataUrl?: string;
+      bankName?: string;
+      bankAccountNumber?: string;
+      bankAccountName?: string;
     },
     context: AuthContext
   ): any {
@@ -238,6 +245,10 @@ export class VendorSupplierService {
       throw new Error('Valid GPS coordinates (latitude and longitude) are required.');
     }
 
+    const bankAccountNumber = (data.bankAccountNumber || '').trim().replace(/\D/g, '');
+    const bankName = (data.bankName || '').trim();
+    const bankAccountName = (data.bankAccountName || '').trim();
+
     const vendorPartyId = context.organization?.organizationId || context.user.partyId;
     const enrollmentId = `vfm_${Math.random().toString(36).substring(2, 9)}`;
     const now = new Date().toISOString();
@@ -263,7 +274,14 @@ export class VendorSupplierService {
         latitude: Number(latitude.toFixed(6)),
         longitude: Number(longitude.toFixed(6))
       },
+      farmerPhotoDataUrl: data.farmerPhotoDataUrl || undefined,
       farmPhotoDataUrl: data.farmPhotoDataUrl || undefined,
+      bankAccount: (bankAccountNumber || bankName || bankAccountName) ? {
+        bankName: bankName || 'Commercial Bank',
+        accountNumber: bankAccountNumber,
+        accountName: bankAccountName || `${firstName} ${lastName}`
+      } : undefined,
+      maskedBankAccountNumber: bankAccountNumber ? `••••••${bankAccountNumber.slice(-4)}` : undefined,
       status: 'ACTIVE',
       enrolledAt: now
     };

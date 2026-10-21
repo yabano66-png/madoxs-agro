@@ -21,6 +21,7 @@ import { renderDomainStatusBadge } from '../components/badges.ts';
 import { renderBarChart, renderDonutChart } from '../components/charts.ts';
 import { renderButton } from '../components/buttons.ts';
 import { renderSuperAdminVendorSubscriptionControls } from './vendor-views.ts';
+import { renderSuperAdminOrgSubscriptionControls } from './org-project-views.ts';
 
 export function renderDashboardPage(data: RoleDashboardData): string {
   const roleTitle = data.roleTitle || `${data.persona} Operations Dashboard`;
@@ -239,8 +240,9 @@ export function renderDashboardPage(data: RoleDashboardData): string {
     ${kpiCardsMarkup}
 
     ${data.primaryRole === 'MADOX_ADMIN' ? `
-      <div style="margin-bottom: 1.75rem;">
+      <div style="display: flex; flex-direction: column; gap: 1.5rem; margin-bottom: 1.75rem;">
         ${renderSuperAdminVendorSubscriptionControls((data as any).vendorSubscriptionPolicy)}
+        ${renderSuperAdminOrgSubscriptionControls((data as any).organizationSubscriptionPolicy)}
       </div>
     ` : ''}
 

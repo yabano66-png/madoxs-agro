@@ -1377,7 +1377,10 @@ export class DashboardService {
       secondaryPanels,
       recentActivity,
       alerts,
-      ...(role === 'MADOX_ADMIN' ? { vendorSubscriptionPolicy: this.repository.getVendorSubscriptionPolicy() } : {})
+      ...(role === 'MADOX_ADMIN' ? {
+        vendorSubscriptionPolicy: this.repository.getVendorSubscriptionPolicy(),
+        organizationSubscriptionPolicy: this.repository.getOrganizationSubscriptionPolicy()
+      } : {})
     } as RoleDashboardData;
   }
 }

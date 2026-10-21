@@ -1,4 +1,4 @@
-import { renderAppShell } from '../components/shell.ts';
+import { renderAppShell, escapeHtml } from '../components/shell.ts';
 import { renderCard } from '../components/cards.ts';
 import { renderBadge } from '../components/badges.ts';
 import { renderIcon } from '../icons.ts';
@@ -6,11 +6,12 @@ import { renderIcon } from '../icons.ts';
 export function renderMarketplaceView(data: any, userContext: any): string {
   const { listings = [], cart = { items: [] }, filters = {}, commodities = [] } = data;
   const cartItems = cart?.items || [];
+  const vendorBreakdown = cart?.vendorBreakdown || [];
 
   const commodityOptions = commodities.length > 0
     ? commodities.map((c: any) => {
         const displayName = c.commonName || c.commodityName || c.name || c.commodityCode;
-        return `<option value="${c.commodityCode}" ${filters.commodityCode === c.commodityCode ? 'selected' : ''}>${displayName} (${c.commodityCode})</option>`;
+        return `<option value="${c.commodityCode}" ${filters.commodityCode === c.commodityCode ? 'selected' : ''}>${escapeHtml(displayName)} (${escapeHtml(c.commodityCode)})</option>`;
       }).join('')
     : `
       <option value="MZ_01" ${filters.commodityCode === 'MZ_01' ? 'selected' : ''}>Yellow Maize (MZ_01)</option>
@@ -23,13 +24,22 @@ export function renderMarketplaceView(data: any, userContext: any): string {
 
   const isVendorContext = userContext?.activeRole === 'SUPPLIER' || userContext?.activeRole === 'VENDOR' || (Array.isArray(userContext?.roles) && (userContext.roles.includes('SUPPLIER') || userContext.roles.includes('VENDOR')));
 
+  // Calculate active filter count
+  let activeFilterCount = 0;
+  if (filters.searchQuery && filters.searchQuery.trim()) activeFilterCount++;
+  if (filters.commodityCode) activeFilterCount++;
+  if (filters.minPrice !== undefined && filters.minPrice !== '') activeFilterCount++;
+  if (filters.maxPrice !== undefined && filters.maxPrice !== '') activeFilterCount++;
+  if (filters.minStock !== undefined && filters.minStock !== '') activeFilterCount++;
+  if (filters.sortBy && filters.sortBy !== 'newest') activeFilterCount++;
+
   const content = `
     <div style="display: flex; flex-direction: column; gap: 1.5rem;">
       <header style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
         <div>
-          <h2 style="margin: 0; font-size: 1.75rem; color: var(--mx-text-heading);">Commodity Marketplace</h2>
+          <h2 style="margin: 0; font-size: 1.75rem; font-weight: 800; color: var(--mx-text-heading);">Commodity Marketplace</h2>
           <p style="margin: 0.25rem 0 0 0; color: var(--mx-text-muted);">
-            Discover verified agricultural commodities, agro-inputs, and manage direct or multi-vendor procurement.
+            Discover verified agricultural commodities, agro-inputs, and manage multi-vendor procurement.
           </p>
         </div>
         <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
@@ -43,7 +53,7 @@ export function renderMarketplaceView(data: any, userContext: any): string {
             ${renderIcon('shopping-bag', { size: 16 })}
             <span>My Orders</span>
           </a>
-          <button type="button" id="btn-open-cart" class="mx-btn mx-btn-primary" onclick="openCartModal()" style="display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; font-weight: 600;">
+          <button type="button" id="btn-open-cart" class="mx-btn mx-btn-primary" onclick="openCartModal()" style="display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; font-weight: 700;">
             ${renderIcon('shopping-cart', { size: 16 })}
             <span>Cart</span>
             <span id="cart-count-badge" style="background: rgba(255, 255, 255, 0.25); color: #ffffff; padding: 0.15rem 0.55rem; border-radius: 9999px; font-size: 0.75rem; font-weight: 700; border: 1px solid rgba(255, 255, 255, 0.35); margin-left: 0.25rem;">${cartItems.length}</span>
@@ -53,109 +63,151 @@ export function renderMarketplaceView(data: any, userContext: any): string {
 
       <div id="mp-status-banner" role="status" aria-live="polite" style="display: none; padding: 0.875rem 1rem; border-radius: var(--mx-radius-md); font-weight: 500;"></div>
 
-      <div style="display: grid; grid-template-columns: minmax(240px, 1fr) 3fr; gap: 1.5rem; align-items: start;">
-        
-        <!-- Filters Sidebar -->
-        <div style="display: flex; flex-direction: column; gap: 1rem;">
-          ${renderCard({
-            title: 'Search & Filters',
-            content: `
-              <form id="marketplace-filter-form" method="GET" action="/marketplace" style="display: flex; flex-direction: column; gap: 1rem;">
-                <div>
-                  <label for="mp-search" style="display: block; font-weight: 500; margin-bottom: 0.25rem; font-size: 0.875rem;">Search Keyword</label>
-                  <input id="mp-search" name="searchQuery" type="text" class="mx-input" style="width: 100%;" placeholder="Commodity, supplier, state..." value="${filters.searchQuery || ''}" />
-                </div>
-                <div>
-                  <label for="mp-commodity" style="display: block; font-weight: 500; margin-bottom: 0.25rem; font-size: 0.875rem;">Commodity</label>
-                  <select id="mp-commodity" name="commodityCode" class="mx-input" style="width: 100%;">
-                    <option value="">All Commodities</option>
-                    ${commodityOptions}
-                  </select>
-                </div>
-                <div>
-                  <label for="mp-state" style="display: block; font-weight: 500; margin-bottom: 0.25rem; font-size: 0.875rem;">Location / State</label>
-                  <input id="mp-state" name="stateProvince" type="text" class="mx-input" style="width: 100%;" placeholder="e.g. Kaduna, Kano" value="${filters.stateProvince || ''}" />
-                </div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
-                  <div>
-                    <label for="mp-min-price" style="display: block; font-weight: 500; margin-bottom: 0.25rem; font-size: 0.8rem;">Min Price (₦)</label>
-                    <input id="mp-min-price" name="minPrice" type="number" min="0" class="mx-input" style="width: 100%;" placeholder="0" value="${filters.minPrice !== undefined ? filters.minPrice : ''}" />
-                  </div>
-                  <div>
-                    <label for="mp-max-price" style="display: block; font-weight: 500; margin-bottom: 0.25rem; font-size: 0.8rem;">Max Price (₦)</label>
-                    <input id="mp-max-price" name="maxPrice" type="number" min="0" class="mx-input" style="width: 100%;" placeholder="500000" value="${filters.maxPrice !== undefined ? filters.maxPrice : ''}" />
-                  </div>
-                </div>
-                <div>
-                  <label for="mp-sort" style="display: block; font-weight: 500; margin-bottom: 0.25rem; font-size: 0.875rem;">Sort By</label>
-                  <select id="mp-sort" name="sortBy" class="mx-input" style="width: 100%;">
-                    <option value="newest" ${(!filters.sortBy || filters.sortBy === 'newest') ? 'selected' : ''}>Newest Listings</option>
-                    <option value="price_asc" ${filters.sortBy === 'price_asc' ? 'selected' : ''}>Price: Low to High</option>
-                    <option value="price_desc" ${filters.sortBy === 'price_desc' ? 'selected' : ''}>Price: High to Low</option>
-                    <option value="qty_desc" ${filters.sortBy === 'qty_desc' ? 'selected' : ''}>Available Volume: High to Low</option>
-                  </select>
-                </div>
-                <div style="display: flex; gap: 0.5rem;">
-                  <button type="submit" class="mx-btn mx-btn-primary" style="flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;">
-                    ${renderIcon('filter', { size: 15 })}
-                    <span>Apply Filters</span>
-                  </button>
-                  <a href="/marketplace" class="mx-btn mx-btn-secondary" style="text-decoration: none; text-align: center; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;">
-                    ${renderIcon('refresh', { size: 15 })}
-                    <span>Reset</span>
-                  </a>
-                </div>
-              </form>
-            `
-          })}
-        </div>
-
-        <!-- Listing Grid -->
-        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem;">
-          ${listings.length === 0 ? `
-            <div style="grid-column: 1 / -1; text-align: center; color: var(--mx-text-muted); padding: 3rem 1.5rem; border: 1px dashed var(--mx-border-light); border-radius: var(--mx-radius-md); background: var(--mx-surface);">
-              <h3 style="margin: 0 0 0.5rem 0; color: var(--mx-text-heading);">No Active Listings Match Your Criteria</h3>
-              <p style="margin: 0 0 1rem 0;">Try clearing your search filters or check back when suppliers post new verified commodity lots.</p>
-              <div style="display: inline-flex; gap: 0.75rem; flex-wrap: wrap; justify-content: center;">
-                <a href="/marketplace" class="mx-btn mx-btn-secondary" style="text-decoration: none;">Clear All Filters</a>
-                ${isVendorContext ? `<a href="/vendor-workspace?tab=inputs" class="mx-btn mx-btn-primary" style="text-decoration: none;">+ List Your First Input / Commodity</a>` : ''}
-              </div>
+      <!-- Prominent Horizontal Search & Filter Top Toolbar (Module 4) -->
+      <div id="mp-top-toolbar" style="background: var(--mx-surface); border: 1px solid var(--mx-border); border-radius: 12px; padding: 1.25rem 1.5rem; box-shadow: var(--mx-shadow-sm);">
+        <form id="marketplace-filter-form" method="GET" action="/marketplace" style="display: flex; flex-direction: column; gap: 0.85rem;">
+          <!-- Top Row: Full-width search bar and action buttons -->
+          <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
+            <div style="flex: 1; min-width: 280px; position: relative;">
+              <span style="position: absolute; left: 0.85rem; top: 50%; transform: translateY(-50%); color: var(--mx-text-muted); display: inline-flex; pointer-events: none;">
+                ${renderIcon('search', { size: 16 })}
+              </span>
+              <input id="mp-search" name="searchQuery" type="text" class="mx-input" style="width: 100%; padding-left: 2.35rem;" placeholder="Search commodity, variety, or supplier name..." value="${escapeHtml(filters.searchQuery || '')}" />
             </div>
-          ` : ''}
+            <button type="submit" class="mx-btn mx-btn-primary" style="display: inline-flex; align-items: center; gap: 0.45rem; font-weight: 700; padding: 0.6rem 1.25rem;">
+              ${renderIcon('filter', { size: 15 })}
+              <span>Apply Filters</span>
+            </button>
+            <a href="/marketplace" class="mx-btn mx-btn-secondary" style="text-decoration: none; display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.6rem 1rem;">
+              ${renderIcon('refresh', { size: 15 })}
+              <span>Clear Filters</span>
+            </a>
+          </div>
+
+          <!-- Bottom Row: Category, Price Range, Min Stock, Sort By (Location / State completely removed) -->
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.75rem; align-items: end;">
+            <div>
+              <label for="mp-commodity" style="display: block; font-weight: 600; font-size: 0.8rem; color: var(--mx-text-secondary); margin-bottom: 0.25rem;">Commodity Category</label>
+              <select id="mp-commodity" name="commodityCode" class="mx-input" style="width: 100%;">
+                <option value="">All Commodities</option>
+                ${commodityOptions}
+              </select>
+            </div>
+
+            <div>
+              <label for="mp-min-price" style="display: block; font-weight: 600; font-size: 0.8rem; color: var(--mx-text-secondary); margin-bottom: 0.25rem;">Min Price (₦)</label>
+              <input id="mp-min-price" name="minPrice" type="number" min="0" step="1000" class="mx-input" style="width: 100%;" placeholder="0" value="${filters.minPrice !== undefined ? filters.minPrice : ''}" />
+            </div>
+
+            <div>
+              <label for="mp-max-price" style="display: block; font-weight: 600; font-size: 0.8rem; color: var(--mx-text-secondary); margin-bottom: 0.25rem;">Max Price (₦)</label>
+              <input id="mp-max-price" name="maxPrice" type="number" min="0" step="1000" class="mx-input" style="width: 100%;" placeholder="e.g. 500000" value="${filters.maxPrice !== undefined ? filters.maxPrice : ''}" />
+            </div>
+
+            <div>
+              <label for="mp-min-stock" style="display: block; font-weight: 600; font-size: 0.8rem; color: var(--mx-text-secondary); margin-bottom: 0.25rem;">Min Available Stock (MT)</label>
+              <input id="mp-min-stock" name="minStock" type="number" min="0" step="1" class="mx-input" style="width: 100%;" placeholder="e.g. 10" value="${filters.minStock !== undefined ? filters.minStock : ''}" />
+            </div>
+
+            <div>
+              <label for="mp-sort" style="display: block; font-weight: 600; font-size: 0.8rem; color: var(--mx-text-secondary); margin-bottom: 0.25rem;">Sort By</label>
+              <select id="mp-sort" name="sortBy" class="mx-input" style="width: 100%;">
+                <option value="newest" ${(!filters.sortBy || filters.sortBy === 'newest') ? 'selected' : ''}>Newest</option>
+                <option value="oldest" ${filters.sortBy === 'oldest' ? 'selected' : ''}>Oldest</option>
+                <option value="price_asc" ${filters.sortBy === 'price_asc' ? 'selected' : ''}>Price: Low to High</option>
+                <option value="price_desc" ${filters.sortBy === 'price_desc' ? 'selected' : ''}>Price: High to Low</option>
+                <option value="name_asc" ${filters.sortBy === 'name_asc' ? 'selected' : ''}>Name: A to Z</option>
+                <option value="qty_desc" ${filters.sortBy === 'qty_desc' ? 'selected' : ''}>Available Volume: High to Low</option>
+              </select>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <!-- Results Indicator & Active Filters Bar -->
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+        <div style="font-size: 0.95rem; font-weight: 700; color: var(--mx-text-heading);">
+          Showing ${listings.length} product${listings.length === 1 ? '' : 's'}
+        </div>
+        ${activeFilterCount > 0 ? `
+          <div style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.82rem;">
+            <span class="mx-badge mx-badge-primary">${activeFilterCount} active filter${activeFilterCount === 1 ? '' : 's'}</span>
+            <a href="/marketplace" style="color: var(--mx-brand-accent); text-decoration: none; font-weight: 600;">Clear All Filters</a>
+          </div>
+        ` : ''}
+      </div>
+
+      <!-- Listing Grid (Module 5: Dedicated Commodity Picture) -->
+      ${listings.length === 0 ? `
+        <div style="text-align: center; color: var(--mx-text-muted); padding: 3.5rem 1.5rem; border: 1px dashed var(--mx-border); border-radius: var(--mx-radius-lg); background: var(--mx-surface);">
+          <div style="width: 52px; height: 52px; border-radius: 12px; background: var(--mx-surface-muted); display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem; color: var(--mx-text-muted);">
+            ${renderIcon('search', { size: 26 })}
+          </div>
+          <h3 style="margin: 0 0 0.5rem 0; color: var(--mx-text-heading); font-size: 1.2rem; font-weight: 700;">No products match your search criteria.</h3>
+          <p style="margin: 0 0 1.25rem 0; font-size: 0.9rem;">Try adjusting your filters or search term, or clear all filters to see all available lots.</p>
+          <div style="display: inline-flex; gap: 0.75rem; flex-wrap: wrap; justify-content: center;">
+            <a href="/marketplace" class="mx-btn mx-btn-secondary" style="text-decoration: none; font-weight: 600;">Clear All Filters</a>
+            ${isVendorContext ? `<a href="/vendor-workspace?tab=inputs" class="mx-btn mx-btn-primary" style="text-decoration: none;">+ List Your First Input / Commodity</a>` : ''}
+          </div>
+        </div>
+      ` : `
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 1.25rem;">
           ${listings.map((l: any) => {
             const minQty = l.minOrderQuantityMt || 1;
             const unit = l.unit || 'MT';
             const quality = l.qualityGrade || 'GRADE_1';
             const supplierName = l.vendorName || l.sellerPartyId;
+            const photoUrl = l.photoUrl || l.commodityPhotoUrl;
             return `
-            <div class="mp-listing-card" data-listing-id="${l.listingId}" style="border: 1px solid var(--mx-border-light); border-radius: var(--mx-radius-md); background: var(--mx-surface); overflow: hidden; display: flex; flex-direction: column;">
-              <div style="padding: 1.25rem; flex-grow: 1;">
-                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.5rem; gap: 0.5rem;">
-                  <div>
-                    <h3 style="margin: 0; font-size: 1.15rem; font-weight: 600; color: var(--mx-text-heading);">${l.commodityName || l.commodityCode}</h3>
-                    <span style="font-size: 0.75rem; color: var(--mx-text-muted);">Code: ${l.commodityCode} &bull; ${l.listingType || 'COMMODITY'}</span>
+            <div class="mp-listing-card" data-listing-id="${l.listingId}" style="border: 1px solid var(--mx-border); border-radius: var(--mx-radius-md); background: var(--mx-surface); overflow: hidden; display: flex; flex-direction: column; box-shadow: var(--mx-shadow-sm);">
+              
+              <!-- Dedicated Commodity Picture Upload Display (Module 5) -->
+              ${photoUrl ? `
+                <div style="width: 100%; height: 165px; overflow: hidden; background: var(--mx-surface-muted); position: relative;">
+                  <img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(l.commodityName || l.commodityCode)}" style="width: 100%; height: 100%; object-fit: cover;" />
+                  <div style="position: absolute; top: 0.65rem; right: 0.65rem;">
+                    ${renderBadge({ label: quality, tone: 'success' })}
                   </div>
-                  ${renderBadge({ label: quality, tone: 'success' })}
                 </div>
-                <p style="margin: 0.25rem 0 0.75rem 0; color: var(--mx-text-muted); font-size: 0.85rem;">
-                  Location: <strong>${l.stateProvince || 'Nigeria'}</strong> &bull; Supplier: <strong>${supplierName}</strong>
-                </p>
-                <div style="display: flex; flex-direction: column; gap: 0.4rem; font-size: 0.875rem; background: var(--mx-surface-alt); padding: 0.75rem; border-radius: var(--mx-radius-sm);">
+              ` : `
+                <div style="width: 100%; height: 145px; background: var(--mx-surface-muted); display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--mx-brand-primary); position: relative; border-bottom: 1px solid var(--mx-border);">
+                  <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/>
+                    <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>
+                  </svg>
+                  <span style="font-size: 0.75rem; color: var(--mx-text-muted); font-weight: 600; margin-top: 0.35rem;">Verified Commodity Lot</span>
+                  <div style="position: absolute; top: 0.65rem; right: 0.65rem;">
+                    ${renderBadge({ label: quality, tone: 'success' })}
+                  </div>
+                </div>
+              `}
+
+              <div style="padding: 1.15rem; flex-grow: 1; display: flex; flex-direction: column; gap: 0.45rem;">
+                <div>
+                  <h3 style="margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--mx-text-heading);">${escapeHtml(l.commodityName || l.commodityCode)}</h3>
+                  <span style="font-size: 0.78rem; color: var(--mx-text-muted); font-family: var(--mx-font-mono);">${l.commodityCode} &bull; ${l.listingType || 'COMMODITY'}</span>
+                </div>
+                <div style="color: var(--mx-text-secondary); font-size: 0.85rem;">
+                  Supplier: <strong>${escapeHtml(supplierName)}</strong>
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.85rem; background: var(--mx-surface-muted); padding: 0.75rem; border-radius: var(--mx-radius-sm); margin-top: 0.25rem;">
                   <div style="display: flex; justify-content: space-between;">
                     <span style="color: var(--mx-text-muted);">Available Stock:</span>
-                    <span style="font-weight: 600;">${l.availableQuantityMt} ${unit}</span>
+                    <span style="font-weight: 700; font-family: var(--mx-font-mono);">${l.availableQuantityMt} ${unit}</span>
                   </div>
                   <div style="display: flex; justify-content: space-between;">
                     <span style="color: var(--mx-text-muted);">Min. Order:</span>
-                    <span style="font-weight: 500;">${minQty} ${unit}</span>
+                    <span style="font-weight: 500; font-family: var(--mx-font-mono);">${minQty} ${unit}</span>
                   </div>
-                  <div style="display: flex; justify-content: space-between;">
+                  <div style="display: flex; justify-content: space-between; border-top: 1px solid var(--mx-border); padding-top: 0.3rem; margin-top: 0.15rem;">
                     <span style="color: var(--mx-text-muted);">Unit Price:</span>
-                    <span style="font-weight: 700; color: var(--mx-brand-primary);">${l.currency || '₦'}${Number(l.unitPrice).toLocaleString()} / ${unit}</span>
+                    <span style="font-weight: 800; color: var(--mx-brand-primary); font-family: var(--mx-font-mono);">${l.currency || '₦'}${Number(l.unitPrice).toLocaleString()} / ${unit}</span>
                   </div>
                 </div>
               </div>
-              <div style="padding: 1rem; border-top: 1px solid var(--mx-border-light); background: var(--mx-surface-alt); display: flex; flex-direction: column; gap: 0.5rem;">
+
+              <div style="padding: 0.9rem; border-top: 1px solid var(--mx-border); background: var(--mx-surface-muted); display: flex; flex-direction: column; gap: 0.5rem;">
                 <div style="display: flex; align-items: center; gap: 0.5rem;">
                   <label for="qty-${l.listingId}" style="font-size: 0.8rem; font-weight: 600; color: var(--mx-text-muted);">Qty (${unit}):</label>
                   <input id="qty-${l.listingId}" type="number" class="mx-input" min="${minQty}" max="${l.availableQuantityMt}" step="0.5" value="${Math.min(minQty, l.availableQuantityMt)}" style="flex: 1; padding: 0.35rem 0.5rem;" />
@@ -165,12 +217,12 @@ export function renderMarketplaceView(data: any, userContext: any): string {
                     commodityName: l.commodityName || l.commodityCode,
                     listingType: l.listingType || "COMMODITY",
                     qualityGrade: quality,
-                    stateProvince: l.stateProvince || "N/A",
                     supplierName,
                     availableQuantityMt: l.availableQuantityMt,
                     minOrderQuantityMt: minQty,
                     unitPrice: l.unitPrice,
                     currency: l.currency || "NGN",
+                    photoUrl: photoUrl || undefined,
                     lotId: l.lotId || "Direct Supply"
                   })})'>
                     ${renderIcon('eye', { size: 14 })}
@@ -178,11 +230,11 @@ export function renderMarketplaceView(data: any, userContext: any): string {
                   </button>
                 </div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
-                  <button type="button" class="mx-btn mx-btn-secondary" onclick="handleAddToCart('${l.listingId}', ${minQty}, ${l.availableQuantityMt}, this)" style="display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;">
+                  <button type="button" class="mx-btn mx-btn-secondary" onclick="handleAddToCart('${l.listingId}', ${minQty}, ${l.availableQuantityMt}, this)" style="display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; font-weight: 600;">
                     ${renderIcon('shopping-cart', { size: 15 })}
                     <span>Add to Cart</span>
                   </button>
-                  <button type="button" class="mx-btn mx-btn-primary" onclick="handleDirectBuy('${l.listingId}', ${minQty}, ${l.availableQuantityMt}, this)" style="display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;">
+                  <button type="button" class="mx-btn mx-btn-primary" onclick="handleDirectBuy('${l.listingId}', ${minQty}, ${l.availableQuantityMt}, this)" style="display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; font-weight: 700;">
                     ${renderIcon('zap', { size: 15 })}
                     <span>Buy Now</span>
                   </button>
@@ -192,70 +244,145 @@ export function renderMarketplaceView(data: any, userContext: any): string {
           `;
           }).join('')}
         </div>
-        
-      </div>
+      `}
     </div>
 
     <!-- Product Detail Modal -->
     <div id="mp-detail-modal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); z-index: 1000; align-items: center; justify-content: center; padding: 1rem;">
       <div style="background: var(--mx-surface); border-radius: var(--mx-radius-md); max-width: 520px; width: 100%; padding: 1.5rem; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2);">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-          <h3 id="mp-detail-title" style="margin: 0; font-size: 1.25rem;">Commodity Specification</h3>
-          <button type="button" class="mx-btn mx-btn-secondary" onclick="closeListingDetailsModal()" style="display: inline-flex; align-items: center; gap: 0.35rem;">
+          <h3 id="mp-detail-title" style="margin: 0; font-size: 1.25rem; font-weight: 700;">Commodity Specification</h3>
+          <button type="button" class="mx-btn mx-btn-secondary mx-btn-sm" onclick="closeListingDetailsModal()" style="display: inline-flex; align-items: center; gap: 0.35rem;">
             ${renderIcon('x', { size: 14 })}
             <span>Close</span>
           </button>
         </div>
-        <div id="mp-detail-body" style="display: flex; flex-direction: column; gap: 0.6rem; font-size: 0.925rem;"></div>
+        <div id="mp-detail-body" style="display: flex; flex-direction: column; gap: 0.65rem; font-size: 0.925rem;"></div>
       </div>
     </div>
 
-    <!-- Cart & Multi-Vendor Checkout Modal -->
+    <!-- Cart & Multi-Vendor Checkout Modal (Module 6) -->
     <div id="mp-cart-modal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); z-index: 1000; align-items: center; justify-content: center; padding: 1rem;">
-      <div style="background: var(--mx-surface); border-radius: var(--mx-radius-md); max-width: 600px; width: 100%; padding: 1.5rem; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2);">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-          <h3 style="margin: 0; font-size: 1.25rem; display: inline-flex; align-items: center; gap: 0.5rem;">
+      <div style="background: var(--mx-surface); border-radius: var(--mx-radius-md); max-width: 680px; width: 100%; padding: 1.75rem; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2); max-height: 90vh; display: flex; flex-direction: column;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem;">
+          <h3 style="margin: 0; font-size: 1.25rem; font-weight: 800; display: inline-flex; align-items: center; gap: 0.5rem;">
             ${renderIcon('shopping-cart', { size: 20 })}
             <span>Procurement Cart (<span id="modal-cart-count">${cartItems.length}</span> items)</span>
           </h3>
-          <button type="button" class="mx-btn mx-btn-secondary" onclick="closeCartModal()" style="display: inline-flex; align-items: center; gap: 0.35rem;">
+          <button type="button" class="mx-btn mx-btn-secondary mx-btn-sm" onclick="closeCartModal()" style="display: inline-flex; align-items: center; gap: 0.35rem;">
             ${renderIcon('x', { size: 14 })}
             <span>Close</span>
           </button>
         </div>
-        <div id="mp-cart-items-container" style="max-height: 320px; overflow-y: auto; margin-bottom: 1rem;">
-          ${cartItems.length === 0 ? '<p style="color: var(--mx-text-muted); text-align: center; padding: 1.5rem 0;">Your procurement cart is currently empty.</p>' : `
-            <table class="mx-table">
-              <thead>
-                <tr>
-                  <th>Listing ID</th>
-                  <th>Quantity (MT)</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${cartItems.map((item: any) => `
-                  <tr>
-                    <td><code>${item.listingId}</code></td>
-                    <td><strong>${item.quantityMt} MT</strong></td>
-                    <td>
-                      <button type="button" class="mx-btn mx-btn-destructive" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; display: inline-flex; align-items: center; gap: 0.25rem;" onclick="handleRemoveCartItem('${item.itemId}')">
-                        ${renderIcon('x', { size: 12 })}
-                        <span>Remove</span>
-                      </button>
-                    </td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
+
+        <div id="mp-cart-items-container" style="flex: 1; overflow-y: auto; margin-bottom: 1rem; padding-right: 0.25rem;">
+          ${cartItems.length === 0 ? `
+            <div id="mp-empty-cart-state" style="color: var(--mx-text-muted); text-align: center; padding: 2.5rem 0;">
+              <p style="margin: 0 0 0.5rem 0; font-size: 1.05rem; font-weight: 600; color: var(--mx-text-heading);">Your procurement cart is currently empty.</p>
+              <p style="margin: 0; font-size: 0.85rem;">Browse the marketplace and add commodities to start procurement.</p>
+            </div>
+          ` : `
+            <div id="mp-cart-vendor-groups" style="display: flex; flex-direction: column; gap: 1.25rem;">
+              ${vendorBreakdown.length > 0 ? vendorBreakdown.map((vg: any) => `
+                <div style="border: 1px solid var(--mx-border); border-radius: 8px; overflow: hidden; background: var(--mx-surface);">
+                  <div style="background: var(--mx-surface-muted); padding: 0.65rem 0.9rem; font-weight: 700; font-size: 0.85rem; color: var(--mx-brand-primary); display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--mx-border);">
+                    <span>Supplier / Vendor: ${escapeHtml(vg.vendorName)}</span>
+                    <span style="font-size: 0.8rem; color: var(--mx-text-muted); font-weight: 500;">${vg.items.length} item(s)</span>
+                  </div>
+                  <table class="mx-table" style="width: 100%; border-collapse: collapse;">
+                    <thead>
+                      <tr style="border-bottom: 1px solid var(--mx-border);">
+                        <th style="padding: 0.6rem 0.8rem; font-size: 0.75rem; text-transform: uppercase;">Commodity</th>
+                        <th style="padding: 0.6rem 0.8rem; font-size: 0.75rem; text-transform: uppercase; text-align: right;">Unit Price</th>
+                        <th style="padding: 0.6rem 0.8rem; font-size: 0.75rem; text-transform: uppercase; text-align: right;">Qty (MT)</th>
+                        <th style="padding: 0.6rem 0.8rem; font-size: 0.75rem; text-transform: uppercase; text-align: right;">Total</th>
+                        <th style="padding: 0.6rem 0.8rem; font-size: 0.75rem; text-transform: uppercase; text-align: center;">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${vg.items.map((item: any) => `
+                        <tr style="border-bottom: 1px solid var(--mx-border);">
+                          <td style="padding: 0.6rem 0.8rem;">
+                            <div style="font-weight: 600; color: var(--mx-text-heading); font-size: 0.85rem;">${escapeHtml(item.commodityName)}</div>
+                            <div style="font-size: 0.75rem; color: var(--mx-text-muted); font-family: var(--mx-font-mono);">${escapeHtml(item.commodityCode)}</div>
+                          </td>
+                          <td style="padding: 0.6rem 0.8rem; text-align: right; font-family: var(--mx-font-mono); font-size: 0.85rem;">₦${Number(item.unitPrice).toLocaleString()}</td>
+                          <td style="padding: 0.6rem 0.8rem; text-align: right; font-weight: 700; font-family: var(--mx-font-mono); font-size: 0.85rem;">${item.quantityMt} MT</td>
+                          <td style="padding: 0.6rem 0.8rem; text-align: right; font-weight: 700; font-family: var(--mx-font-mono); font-size: 0.85rem; color: var(--mx-brand-primary);">₦${Number(item.lineTotal).toLocaleString()}</td>
+                          <td style="padding: 0.6rem 0.8rem; text-align: center;">
+                            <button type="button" class="mx-btn mx-btn-destructive mx-btn-sm" onclick="handleRemoveCartItem('${item.itemId}')" style="padding: 0.2rem 0.45rem; font-size: 0.75rem;">
+                              ${renderIcon('trash', { size: 12 })}
+                            </button>
+                          </td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                    <tfoot>
+                      <tr style="background: var(--mx-surface-muted);">
+                        <td colspan="3" style="padding: 0.5rem 0.8rem; font-weight: 600; font-size: 0.8rem; color: var(--mx-text-secondary);">Vendor Subtotal</td>
+                        <td style="padding: 0.5rem 0.8rem; text-align: right; font-weight: 800; font-family: var(--mx-font-mono); font-size: 0.85rem;">₦${Number(vg.subtotal).toLocaleString()}</td>
+                        <td></td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              `).join('') : `
+                <table class="mx-table">
+                  <thead>
+                    <tr>
+                      <th>Listing ID</th>
+                      <th>Quantity (MT)</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${cartItems.map((item: any) => `
+                      <tr>
+                        <td><code>${item.listingId}</code></td>
+                        <td><strong>${item.quantityMt} MT</strong></td>
+                        <td>
+                          <button type="button" class="mx-btn mx-btn-destructive mx-btn-sm" onclick="handleRemoveCartItem('${item.itemId}')">
+                            ${renderIcon('trash', { size: 12 })}
+                          </button>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              `}
+            </div>
+
+            <!-- Authoritative Grand Total Breakdown -->
+            <div id="mp-cart-summary-box" style="margin-top: 1rem; padding: 1rem; background: var(--mx-surface-muted); border-radius: 8px; border: 1px solid var(--mx-border); display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.85rem;">
+              <div style="display: flex; justify-content: space-between;">
+                <span style="color: var(--mx-text-secondary);">Items Subtotal:</span>
+                <span id="mp-cart-subtotal" style="font-weight: 700; font-family: var(--mx-font-mono);">₦${Number(cart.subtotal || 0).toLocaleString()}</span>
+              </div>
+              <div style="display: flex; justify-content: space-between;">
+                <span style="color: var(--mx-text-secondary);">Platform &amp; Trade Processing Fee (1%):</span>
+                <span id="mp-cart-fee" style="font-family: var(--mx-font-mono);">₦${Number(cart.serviceFee || 0).toLocaleString()}</span>
+              </div>
+              <div style="border-top: 1px solid var(--mx-border); margin-top: 0.35rem; padding-top: 0.45rem; display: flex; justify-content: space-between; font-size: 1rem; font-weight: 800; color: var(--mx-text-heading);">
+                <span>Consolidated Grand Total:</span>
+                <span id="mp-cart-grandtotal" style="color: var(--mx-brand-primary); font-family: var(--mx-font-mono);">₦${Number(cart.grandTotal || 0).toLocaleString()}</span>
+              </div>
+            </div>
           `}
         </div>
-        <div style="display: flex; justify-content: flex-end; gap: 0.75rem; border-top: 1px solid var(--mx-border-light); padding-top: 1rem;">
-          <button type="button" class="mx-btn mx-btn-secondary" onclick="closeCartModal()">Continue Browsing</button>
-          <button type="button" id="btn-checkout-cart" class="mx-btn mx-btn-primary" ${cartItems.length === 0 ? 'disabled' : ''} onclick="handleCartCheckout(this)" style="display: inline-flex; align-items: center; gap: 0.5rem;">
-            ${renderIcon('check', { size: 16 })}
-            <span>Checkout Cart & Generate Orders</span>
+
+        <!-- Footer Actions (Clear Cart & Pay - Module 6) -->
+        <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--mx-border); padding-top: 1rem; flex-wrap: wrap; gap: 0.75rem;">
+          <button type="button" id="btn-clear-cart" class="mx-btn mx-btn-secondary" onclick="handleClearCart(this)" style="display: inline-flex; align-items: center; gap: 0.4rem; color: #dc2626; border-color: rgba(220, 38, 38, 0.3); font-weight: 600;">
+            ${renderIcon('trash', { size: 14 })}
+            <span>Clear Cart</span>
           </button>
+          <div style="display: flex; gap: 0.75rem; align-items: center;">
+            <button type="button" class="mx-btn mx-btn-secondary" onclick="closeCartModal()">Continue Browsing</button>
+            <button type="button" id="btn-pay-cart" class="mx-btn mx-btn-primary" ${cartItems.length === 0 ? 'disabled' : ''} onclick="handleCartPay(this)" style="display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 700; padding: 0.6rem 1.4rem;">
+              ${renderIcon('credit-card', { size: 16 })}
+              <span>Pay (₦${Number(cart.grandTotal || 0).toLocaleString()})</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -277,12 +404,15 @@ export function renderMarketplaceView(data: any, userContext: any): string {
         var body = document.getElementById('mp-detail-body');
         if (!modal || !title || !body) return;
         title.textContent = info.commodityName + ' (' + info.commodityCode + ')';
+        var imgHtml = info.photoUrl
+          ? '<div style="margin-bottom:0.75rem;"><img src="' + info.photoUrl + '" alt="' + info.commodityName + '" style="width:100%;height:180px;object-fit:cover;border-radius:8px;border:1px solid var(--mx-border);" /></div>'
+          : '';
         body.innerHTML =
+          imgHtml +
           '<div><strong>Listing ID:</strong> <code>' + info.listingId + '</code></div>' +
           '<div><strong>Category:</strong> ' + info.listingType + '</div>' +
           '<div><strong>Quality Grade:</strong> ' + info.qualityGrade + '</div>' +
           '<div><strong>Supplier / Vendor:</strong> ' + info.supplierName + '</div>' +
-          '<div><strong>Origin State:</strong> ' + info.stateProvince + '</div>' +
           '<div><strong>Traceable Lot Reference:</strong> <code>' + info.lotId + '</code></div>' +
           '<div><strong>Available Quantity:</strong> ' + info.availableQuantityMt + ' MT (Min Order: ' + info.minOrderQuantityMt + ' MT)</div>' +
           '<div><strong>Unit Price:</strong> ' + info.currency + ' ' + Number(info.unitPrice).toLocaleString() + ' / MT</div>';
@@ -302,6 +432,64 @@ export function renderMarketplaceView(data: any, userContext: any): string {
       function closeCartModal() {
         var modal = document.getElementById('mp-cart-modal');
         if (modal) modal.style.display = 'none';
+      }
+
+      async function handleClearCart(btn) {
+        if (!confirm('Are you sure you want to clear your cart? All items will be removed.')) return;
+        if (btn) btn.disabled = true;
+        try {
+          var res = await fetch('/api/v1/marketplace/cart', { method: 'DELETE' });
+          if (!res.ok) {
+            var data = await res.json();
+            throw new Error(data.error || 'Failed to clear cart');
+          }
+          var badge = document.getElementById('cart-count-badge');
+          if (badge) badge.textContent = '0';
+          var modalCount = document.getElementById('modal-cart-count');
+          if (modalCount) modalCount.textContent = '0';
+          var container = document.getElementById('mp-cart-items-container');
+          if (container) {
+            container.innerHTML = '<div id="mp-empty-cart-state" style="color: var(--mx-text-muted); text-align: center; padding: 2.5rem 0;"><p style="margin: 0 0 0.5rem 0; font-size: 1.05rem; font-weight: 600; color: var(--mx-text-heading);">Your procurement cart is currently empty.</p><p style="margin: 0; font-size: 0.85rem;">Browse the marketplace and add commodities to start procurement.</p></div>';
+          }
+          var payBtn = document.getElementById('btn-pay-cart');
+          if (payBtn) {
+            payBtn.disabled = true;
+            payBtn.innerHTML = '<span>Pay (₦0)</span>';
+          }
+          showMpBanner('Procurement cart cleared successfully.', false);
+        } catch (err) {
+          showMpBanner(err.message || 'Unable to clear cart.', true);
+          if (btn) btn.disabled = false;
+        }
+      }
+
+      async function handleCartPay(btn) {
+        btn.disabled = true;
+        var origText = btn.innerHTML;
+        btn.innerHTML = '<span>Processing Order...</span>';
+        try {
+          var res = await fetch('/api/v1/marketplace/checkout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' }
+          });
+          var payload = await res.json();
+          if (!res.ok) throw new Error(payload.error || 'Cart checkout failed');
+          closeCartModal();
+          var firstOrder = payload.orders && payload.orders[0];
+          showMpBanner('Successfully created ' + (payload.orders ? payload.orders.length : 1) + ' vendor order(s)! Redirecting to payment checkout...', false);
+          setTimeout(function() {
+            if (firstOrder && firstOrder.orderId) {
+              window.location.href = '/checkout/' + firstOrder.orderId;
+            } else {
+              window.location.href = '/orders';
+            }
+          }, 600);
+        } catch (err) {
+          closeCartModal();
+          showMpBanner(err.message || 'Payment initiation failed.', true);
+          btn.disabled = false;
+          btn.innerHTML = origText;
+        }
       }
 
       async function handleAddToCart(listingId, minQty, maxQty, btn) {
@@ -391,35 +579,6 @@ export function renderMarketplaceView(data: any, userContext: any): string {
           showMpBanner(err.message || 'Failed to remove item from cart.', true);
         }
       }
-
-      async function handleCartCheckout(btn) {
-        btn.disabled = true;
-        var origText = btn.textContent;
-        btn.textContent = 'Processing Checkout...';
-        try {
-          var res = await fetch('/api/v1/marketplace/checkout', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' }
-          });
-          var payload = await res.json();
-          if (!res.ok) throw new Error(payload.error || 'Cart checkout failed');
-          closeCartModal();
-          var firstOrder = payload.orders && payload.orders[0];
-          showMpBanner('Successfully created ' + (payload.orders ? payload.orders.length : 1) + ' vendor order(s)! Redirecting to order checkout...', false);
-          setTimeout(function() {
-            if (firstOrder && firstOrder.orderId) {
-              window.location.href = '/checkout/' + firstOrder.orderId;
-            } else {
-              window.location.href = '/orders';
-            }
-          }, 800);
-        } catch (err) {
-          closeCartModal();
-          showMpBanner(err.message || 'Checkout failed.', true);
-          btn.disabled = false;
-          btn.textContent = origText;
-        }
-      }
     </script>
   `;
 
@@ -431,4 +590,3 @@ export function renderMarketplaceView(data: any, userContext: any): string {
     content
   });
 }
-

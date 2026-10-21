@@ -506,8 +506,16 @@ export function renderCustomerCheckoutView(
           content: `
             <form id="checkoutForm" onsubmit="event.preventDefault(); initiateCheckout();" style="display: flex; flex-direction: column; gap: 14px;">
               <div style="display: flex; flex-direction: column; gap: 10px;">
+                <label style="border: 1.5px solid #16a34a; border-radius: 8px; padding: 12px; display: flex; align-items: center; gap: 12px; cursor: pointer; background: #f0fdf4;">
+                  <input type="radio" name="paymentMethod" value="WALLET_BALANCE" checked style="accent-color: #16a34a;" />
+                  <div>
+                    <div style="font-weight: 700; font-size: 14px; color: #166534;">Madox Digital Wallet Balance (Instant)</div>
+                    <div style="font-size: 12px; color: #15803d;">Instant debit from your available wallet balance without external gateway redirection</div>
+                  </div>
+                </label>
+
                 <label style="border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; display: flex; align-items: center; gap: 12px; cursor: pointer;">
-                  <input type="radio" name="paymentMethod" value="BANK_TRANSFER" checked style="accent-color: #0284c7;" />
+                  <input type="radio" name="paymentMethod" value="BANK_TRANSFER" style="accent-color: #0284c7;" />
                   <div>
                     <div style="font-weight: 600; font-size: 14px; color: #0f172a;">Direct Bank Transfer (Instant)</div>
                     <div style="font-size: 12px; color: #64748b;">Transfer to Madox Escrow Dedicated Account</div>
@@ -517,7 +525,7 @@ export function renderCustomerCheckoutView(
                 <label style="border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; display: flex; align-items: center; gap: 12px; cursor: pointer;">
                   <input type="radio" name="paymentMethod" value="VIRTUAL_ACCOUNT" style="accent-color: #0284c7;" />
                   <div>
-                    <div style="font-weight: 600; font-size: 14px; color: #0f172a;">Dynamic Virtual Account</div>
+                    <div style="font-weight: 600; font-size: 14px; color: #0f172a;">Dynamic Virtual Account (Sudo Africa)</div>
                     <div style="font-size: 12px; color: #64748b;">Instant automated matching for this specific order</div>
                   </div>
                 </label>
@@ -525,7 +533,7 @@ export function renderCustomerCheckoutView(
                 <label style="border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; display: flex; align-items: center; gap: 12px; cursor: pointer;">
                   <input type="radio" name="paymentMethod" value="CARD" style="accent-color: #0284c7;" />
                   <div>
-                    <div style="font-weight: 600; font-size: 14px; color: #0f172a;">Debit / Credit Card</div>
+                    <div style="font-weight: 600; font-size: 14px; color: #0f172a;">Debit / Credit Card (Sudo Africa Gateway)</div>
                     <div style="font-size: 12px; color: #64748b;">Mastercard, Visa, Verve</div>
                   </div>
                 </label>
@@ -556,6 +564,27 @@ export function renderCustomerCheckoutView(
                 const selectedMethod = document.querySelector('input[name="paymentMethod"]:checked').value;
 
                 try {
+                  if (selectedMethod === 'WALLET_BALANCE') {
+                    btn.innerText = 'Processing Digital Wallet Payment...';
+                    const res = await fetch('/api/v1/payments/wallet-pay', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        orderId: '${order.orderId}',
+                        amount: ${totalOrderValue}
+                      })
+                    });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.error || 'Wallet payment failed');
+                    resultDiv.style.display = 'block';
+                    resultDiv.style.background = '#f0fdf4';
+                    resultDiv.style.border = '1px solid #bbf7d0';
+                    resultDiv.style.color = '#14532d';
+                    resultDiv.innerHTML = '<strong style="color: #15803d;">✓ Order Paid Successfully via Madox Digital Wallet!</strong> Redirecting to your order...';
+                    setTimeout(() => { window.location.href = '/orders/${order.orderId}'; }, 1000);
+                    return;
+                  }
+
                   // 1. Create or ensure Intent
                   const intentRes = await fetch('/api/v1/payments/intents', {
                     method: 'POST',

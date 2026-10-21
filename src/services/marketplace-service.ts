@@ -25,9 +25,10 @@ export class MarketplaceService {
       vendorPartyId?: string;
       minPrice?: number;
       maxPrice?: number;
+      minStock?: number;
       stateProvince?: string;
       searchQuery?: string;
-      sortBy?: 'newest' | 'price_asc' | 'price_desc' | 'qty_desc';
+      sortBy?: 'newest' | 'oldest' | 'price_asc' | 'price_desc' | 'qty_desc' | 'name_asc';
     } = {}
   ) {
     this.authService.enforce(
@@ -50,6 +51,9 @@ export class MarketplaceService {
     }
     if (filters.maxPrice !== undefined && !Number.isNaN(filters.maxPrice)) {
       activeListings = activeListings.filter(l => l.unitPrice <= filters.maxPrice!);
+    }
+    if (filters.minStock !== undefined && !Number.isNaN(filters.minStock) && filters.minStock > 0) {
+      activeListings = activeListings.filter(l => l.availableQuantityMt >= filters.minStock!);
     }
     if (filters.stateProvince && filters.stateProvince.trim().length > 0) {
       const targetState = filters.stateProvince.trim().toLowerCase();
@@ -77,6 +81,14 @@ export class MarketplaceService {
       activeListings.sort((a, b) => b.unitPrice - a.unitPrice);
     } else if (sortBy === 'qty_desc') {
       activeListings.sort((a, b) => b.availableQuantityMt - a.availableQuantityMt);
+    } else if (sortBy === 'oldest') {
+      activeListings.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+    } else if (sortBy === 'name_asc') {
+      activeListings.sort((a, b) => {
+        const nameA = this.repository.getCommodityMaster(a.commodityCode)?.commonName || a.commodityCode;
+        const nameB = this.repository.getCommodityMaster(b.commodityCode)?.commonName || b.commodityCode;
+        return nameA.localeCompare(nameB);
+      });
     } else {
       activeListings.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     }
@@ -90,6 +102,7 @@ export class MarketplaceService {
         vendorName: vendor?.legalName || l.sellerPartyId,
         commodityName: commodity?.commonName || l.commodityCode,
         qualityGrade: (l as any).qualityGrade || lot?.qualityGrade || 'GRADE_1',
+        photoUrl: (l as any).photoUrl || (l as any).commodityPhotoUrl || undefined,
         unit: 'MT'
       };
     });
@@ -99,7 +112,7 @@ export class MarketplaceService {
   // CART MANAGEMENT
   // =====================================
 
-  public getCart(context: AuthContext): Cart {
+  private getOrCreateRawCart(context: AuthContext): Cart {
     const buyerPartyId = context.organization?.organizationId || context.user.partyId;
     let cartsMap = (this.repository as any).carts as Map<string, Cart>;
     if (!cartsMap) {
@@ -120,7 +133,66 @@ export class MarketplaceService {
     return cart;
   }
 
-  public addToCart(context: AuthContext, listingId: string, quantityMt: number): Cart {
+  public getCart(context: AuthContext): any {
+    const rawCart = this.getOrCreateRawCart(context);
+    const listingsMap = (this.repository as any).marketplaceListings as Map<string, MarketplaceListing> | undefined;
+    let subtotal = 0;
+    const vendorMap = new Map<string, { vendorPartyId: string; vendorName: string; subtotal: number; items: any[] }>();
+
+    const enrichedItems = (rawCart.items || []).map(item => {
+      const listing = listingsMap ? listingsMap.get(item.listingId) : undefined;
+      const unitPrice = listing?.unitPrice || 0;
+      const lineTotal = unitPrice * item.quantityMt;
+      subtotal += lineTotal;
+
+      const sellerPartyId = listing?.sellerPartyId || 'pty_vendor';
+      const vendorObj = this.repository.getParty(sellerPartyId);
+      const vendorName = vendorObj?.legalName || sellerPartyId;
+      const commodity = listing?.commodityCode ? this.repository.getCommodityMaster(listing.commodityCode) : undefined;
+      const commodityName = commodity?.commonName || listing?.commodityCode || item.listingId;
+
+      const enrichedItem = {
+        ...item,
+        unitPrice,
+        lineTotal,
+        sellerPartyId,
+        vendorName,
+        commodityCode: listing?.commodityCode || 'COMMODITY',
+        commodityName,
+        availableQuantityMt: listing?.availableQuantityMt || item.quantityMt,
+        photoUrl: (listing as any)?.photoUrl || (listing as any)?.commodityPhotoUrl || undefined
+      };
+
+      if (!vendorMap.has(sellerPartyId)) {
+        vendorMap.set(sellerPartyId, {
+          vendorPartyId: sellerPartyId,
+          vendorName,
+          subtotal: 0,
+          items: []
+        });
+      }
+      const vg = vendorMap.get(sellerPartyId)!;
+      vg.subtotal += lineTotal;
+      vg.items.push(enrichedItem);
+
+      return enrichedItem;
+    });
+
+    const vendorBreakdown = Array.from(vendorMap.values());
+    const serviceFee = Math.round(subtotal * 0.01); // 1% platform fee
+    const grandTotal = subtotal + serviceFee;
+
+    return {
+      ...rawCart,
+      items: enrichedItems,
+      subtotal,
+      serviceFee,
+      grandTotal,
+      vendorBreakdown
+    };
+  }
+
+  public addToCart(context: AuthContext, listingId: string, quantityMt: number): any {
     this.authService.enforce(
       { userId: context.user.userId, partyId: context.user.partyId, roles: context.roles, organizationId: context.organization?.organizationId },
       'create', 'orders', { targetPartyId: context.user.partyId } // Requires ability to buy/order
@@ -139,41 +211,37 @@ export class MarketplaceService {
     }
     if (listing.availableQuantityMt < quantityMt) throw new Error('Insufficient quantity available.');
 
-    const cart = this.getCart(context);
+    const rawCart = this.getOrCreateRawCart(context);
     
-    const existingItem = cart.items.find(i => i.listingId === listingId);
+    const existingItem = rawCart.items.find(i => i.listingId === listingId);
     if (existingItem) {
       if (listing.availableQuantityMt < (existingItem.quantityMt + quantityMt)) {
         throw new Error('Total requested quantity exceeds available stock.');
       }
       existingItem.quantityMt += quantityMt;
     } else {
-      cart.items.push({
+      rawCart.items.push({
         itemId: `ci_${randomUUID().split('-')[0]}`,
         listingId,
         quantityMt
       });
     }
     
-    cart.updatedAt = new Date().toISOString();
-    return cart;
+    rawCart.updatedAt = new Date().toISOString();
+    return this.getCart(context);
   }
 
-  public removeFromCart(context: AuthContext, itemIdOrListingId: string): Cart {
-    const cart = this.getCart(context);
-    cart.items = cart.items.filter(i => i.itemId !== itemIdOrListingId && i.listingId !== itemIdOrListingId);
-    cart.updatedAt = new Date().toISOString();
-    return cart;
+  public removeFromCart(context: AuthContext, itemIdOrListingId: string): any {
+    const rawCart = this.getOrCreateRawCart(context);
+    rawCart.items = rawCart.items.filter(i => i.itemId !== itemIdOrListingId && i.listingId !== itemIdOrListingId);
+    rawCart.updatedAt = new Date().toISOString();
+    return this.getCart(context);
   }
 
   public clearCart(context: AuthContext): void {
-    const buyerPartyId = context.organization?.organizationId || context.user.partyId;
-    const cartsMap = (this.repository as any).carts as Map<string, Cart>;
-    if (cartsMap && cartsMap.has(buyerPartyId)) {
-      const cart = cartsMap.get(buyerPartyId)!;
-      cart.items = [];
-      cart.updatedAt = new Date().toISOString();
-    }
+    const rawCart = this.getOrCreateRawCart(context);
+    rawCart.items = [];
+    rawCart.updatedAt = new Date().toISOString();
   }
 
   // =====================================

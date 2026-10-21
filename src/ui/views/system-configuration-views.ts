@@ -10,6 +10,7 @@ import {
 } from '../components/shell.ts';
 import { renderBadge } from '../components/badges.ts';
 import { renderSuperAdminVendorSubscriptionControls } from './vendor-views.ts';
+import { renderSuperAdminOrgSubscriptionControls } from './org-project-views.ts';
 import type {
   EffectiveConfigurationResolution,
   ConfigurationVersionRecord,
@@ -441,8 +442,9 @@ export function renderSystemConfigurationWorkspaceView(
     </div>
 
     ${isSuperAdmin ? `
-      <div style="margin-bottom: 24px;">
+      <div style="display: flex; flex-direction: column; gap: 20px; margin-bottom: 24px;">
         ${renderSuperAdminVendorSubscriptionControls(props.vendorSubscriptionPolicy)}
+        ${renderSuperAdminOrgSubscriptionControls((props as any).organizationSubscriptionPolicy)}
       </div>
     ` : ''}
 

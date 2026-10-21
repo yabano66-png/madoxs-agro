@@ -2,11 +2,194 @@ import { renderAppShell, escapeHtml } from '../components/shell.ts';
 import { renderCard } from '../components/cards.ts';
 import { renderBadge } from '../components/badges.ts';
 import { renderIcon } from '../icons.ts';
-import {
-  resolveVendorSubscriptionPolicy,
-  renderVendorSubscriptionCard,
-  renderSuperAdminVendorSubscriptionControls
-} from './vendor-views.ts';
+export function resolveOrgSubscriptionPolicy(rawPolicy?: any) {
+  return {
+    tierName: String(rawPolicy?.tierName || 'Enterprise Agribusiness & Outgrower'),
+    monthlyFeeNgn: Number.isFinite(Number(rawPolicy?.monthlyFeeNgn)) ? Number(rawPolicy.monthlyFeeNgn) : 15000,
+    annualFeeNgn: Number.isFinite(Number(rawPolicy?.annualFeeNgn)) ? Number(rawPolicy.annualFeeNgn) : 126000,
+    annualDiscountPercent: Number.isFinite(Number(rawPolicy?.annualDiscountPercent)) ? Number(rawPolicy.annualDiscountPercent) : 30,
+    platformMarkupPercent: Number.isFinite(Number(rawPolicy?.platformMarkupPercent)) ? Number(rawPolicy.platformMarkupPercent) : 3,
+    freePromotionEnabled: Boolean(rawPolicy?.freePromotionEnabled),
+    freePromotionEndDate: String(rawPolicy?.freePromotionEndDate || '12/31/2026'),
+    freePromotionDaysLeft: Number.isFinite(Number(rawPolicy?.freePromotionDaysLeft)) ? Number(rawPolicy.freePromotionDaysLeft) : 120,
+    maxEnrolledFarmers: Number.isFinite(Number(rawPolicy?.maxEnrolledFarmers)) ? Number(rawPolicy.maxEnrolledFarmers) : 500,
+    maxStaffSeats: Number.isFinite(Number(rawPolicy?.maxStaffSeats)) ? Number(rawPolicy.maxStaffSeats) : 10
+  };
+}
+
+export function renderOrganizationSubscriptionCard(rawPolicy?: any): string {
+  const policy = resolveOrgSubscriptionPolicy(rawPolicy);
+  return `
+    <div id="org-subscription-card" style="background: var(--mx-surface); border: 1px solid var(--mx-border); border-radius: 14px; padding: 1.75rem 2rem; box-shadow: var(--mx-shadow-sm);">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.35rem; flex-wrap: wrap; gap: 0.75rem;">
+        <div style="display: flex; align-items: center; gap: 0.65rem;">
+          <span style="color: var(--mx-text-heading); display: inline-flex; align-items: center;">
+            ${renderIcon('shield-check', { size: 22 })}
+          </span>
+          <div>
+            <h3 style="margin: 0; font-size: 1.25rem; font-weight: 800; color: var(--mx-text-heading);">Organization Institutional Subscription</h3>
+            <span style="font-size: 0.85rem; color: var(--mx-brand-primary); font-weight: 600;">Plan: ${escapeHtml(policy.tierName)}</span>
+          </div>
+        </div>
+        <span class="mx-badge mx-badge-success">ACTIVE INSTITUTIONAL PLAN</span>
+      </div>
+
+      ${policy.freePromotionEnabled ? `
+      <div id="org-sub-promo-banner" style="background: var(--mx-surface-muted); border-radius: 10px; padding: 1.1rem 1.25rem; display: flex; align-items: center; gap: 0.9rem; margin-bottom: 1.25rem; border-left: 4px solid #15966A;">
+        <span style="color: #15966A; display: inline-flex; align-items: center; flex-shrink: 0;">
+          ${renderIcon('gift', { size: 22 })}
+        </span>
+        <div>
+          <div style="color: #15966A; font-weight: 700; font-size: 0.95rem; margin-bottom: 0.15rem;">Institutional Outgrower Promotion Active</div>
+          <div style="color: var(--mx-text-secondary); font-size: 0.85rem;">
+            Organization platform listing fee is waived until <strong>${escapeHtml(policy.freePromotionEndDate)}</strong> &middot; <strong>${policy.freePromotionDaysLeft}</strong> days remaining.
+          </div>
+        </div>
+      </div>
+      ` : `
+      <div id="org-sub-promo-banner" style="background: var(--mx-surface-muted); border: 1px solid var(--mx-border); border-radius: 10px; padding: 1.1rem 1.25rem; display: flex; align-items: center; gap: 0.9rem; margin-bottom: 1.25rem;">
+        <span style="color: var(--mx-brand-primary); display: inline-flex; align-items: center; flex-shrink: 0;">
+          ${renderIcon('credit-card', { size: 22 })}
+        </span>
+        <div>
+          <div style="color: var(--mx-text-heading); font-weight: 700; font-size: 0.95rem; margin-bottom: 0.15rem;">Institutional Subscription Active</div>
+          <div style="color: var(--mx-text-secondary); font-size: 0.85rem;">
+            Standard fee of ₦${policy.monthlyFeeNgn.toLocaleString()}/month (or ₦${policy.annualFeeNgn.toLocaleString()}/year) covers institutional outgrower aggregation and staff seats.
+          </div>
+        </div>
+      </div>
+      `}
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1.25rem;">
+        <div style="background: var(--mx-surface-muted); border-radius: 10px; padding: 1.15rem 1.25rem;">
+          <div style="display: flex; align-items: center; gap: 0.45rem; color: var(--mx-text-secondary); font-size: 0.85rem; margin-bottom: 0.45rem;">
+            ${renderIcon('credit-card', { size: 15 })}
+            <span>Monthly Fee</span>
+          </div>
+          <div style="font-size: 1.35rem; font-weight: 800; color: var(--mx-text-heading);">₦${policy.monthlyFeeNgn.toLocaleString()}</div>
+          <div style="font-size: 0.82rem; color: var(--mx-text-secondary); margin-top: 0.2rem;">or ₦${policy.annualFeeNgn.toLocaleString()} / year (Save ${policy.annualDiscountPercent}%)</div>
+        </div>
+
+        <div style="background: var(--mx-surface-muted); border-radius: 10px; padding: 1.15rem 1.25rem;">
+          <div style="display: flex; align-items: center; gap: 0.45rem; color: var(--mx-text-secondary); font-size: 0.85rem; margin-bottom: 0.45rem;">
+            ${renderIcon('users', { size: 15 })}
+            <span>Outgrower Quota</span>
+          </div>
+          <div style="font-size: 1.35rem; font-weight: 800; color: var(--mx-text-heading);">${policy.maxEnrolledFarmers.toLocaleString()} Farmers</div>
+          <div style="font-size: 0.82rem; color: var(--mx-text-secondary); margin-top: 0.2rem;">Maximum enrolled farmers per organization</div>
+        </div>
+
+        <div style="background: var(--mx-surface-muted); border-radius: 10px; padding: 1.15rem 1.25rem;">
+          <div style="display: flex; align-items: center; gap: 0.45rem; color: var(--mx-text-secondary); font-size: 0.85rem; margin-bottom: 0.45rem;">
+            ${renderIcon('shield-check', { size: 15 })}
+            <span>Staff Seats</span>
+          </div>
+          <div style="font-size: 1.35rem; font-weight: 800; color: var(--mx-text-heading);">${policy.maxStaffSeats} Members</div>
+          <div style="font-size: 0.82rem; color: var(--mx-text-secondary); margin-top: 0.2rem;">Authorized organization team members</div>
+        </div>
+
+        <div style="background: var(--mx-surface-muted); border-radius: 10px; padding: 1.15rem 1.25rem;">
+          <div style="display: flex; align-items: center; gap: 0.45rem; color: var(--mx-text-secondary); font-size: 0.85rem; margin-bottom: 0.45rem;">
+            ${renderIcon('percent', { size: 15 })}
+            <span>Platform Trade Markup</span>
+          </div>
+          <div style="font-size: 1.35rem; font-weight: 800; color: var(--mx-text-heading);">${policy.platformMarkupPercent}%</div>
+          <div style="font-size: 0.82rem; color: var(--mx-text-secondary); margin-top: 0.2rem;">Institutional transaction fee</div>
+        </div>
+      </div>
+
+      <div style="border-top: 1px solid var(--mx-border); padding-top: 1.15rem; display: flex; flex-direction: column; gap: 0.45rem; color: var(--mx-text-secondary); font-size: 0.84rem; line-height: 1.5;">
+        <div>&bull; Organization subscription fees are billed per institutional entity and deducted automatically from the organization digital wallet.</div>
+        <div>&bull; Outgrower quota allows your organization to enroll up to <strong>${policy.maxEnrolledFarmers}</strong> farmers with farm photos, GPS mapping, and bank settlement details.</div>
+        <div>&bull; Paying annually costs <strong>${policy.annualDiscountPercent}%</strong> less and keeps your organization active for 365 days.</div>
+      </div>
+    </div>
+  `;
+}
+
+export function renderSuperAdminOrgSubscriptionControls(rawPolicy?: any): string {
+  const policy = resolveOrgSubscriptionPolicy(rawPolicy);
+  return `
+    <div id="super-admin-org-policy-panel" style="background: var(--mx-surface); border: 1.5px solid var(--mx-brand-primary); border-radius: 14px; padding: 1.5rem 1.75rem; box-shadow: var(--mx-shadow-sm);">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.25rem; border-bottom: 1px solid var(--mx-border); padding-bottom: 1rem;">
+        <div>
+          <div style="display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap;">
+            <span style="color: var(--mx-brand-primary); display: inline-flex;">${renderIcon('settings', { size: 20 })}</span>
+            <h3 style="margin: 0; font-size: 1.125rem; font-weight: 800; color: var(--mx-text-heading);">
+              Super Admin Governance: Organization Subscription &amp; Outgrower Quota Policy
+            </h3>
+            <span class="mx-badge mx-badge-primary">SUPER ADMIN ONLY</span>
+          </div>
+          <p style="margin: 0.3rem 0 0 0; font-size: 0.84rem; color: var(--mx-text-secondary);">
+            Configure institutional monthly/annual subscription fees, staff seats, farmer quotas, and free outgrower promotional waiver. This policy applies exclusively to Organization accounts.
+          </p>
+        </div>
+      </div>
+
+      <div id="org-policy-feedback-banner" style="display: none; padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem; font-size: 0.875rem;"></div>
+
+      <form id="org-policy-form" onsubmit="submitOrgSubscriptionPolicy(event)" style="display: flex; flex-direction: column; gap: 1rem;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
+          <div>
+            <label for="osp-tier-name" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.3rem;">Tier / Plan Name</label>
+            <input id="osp-tier-name" type="text" class="mx-input" style="width: 100%;" value="${escapeHtml(policy.tierName)}" required />
+          </div>
+
+          <div>
+            <label for="osp-monthly-fee" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.3rem;">Monthly Fee (₦)</label>
+            <input id="osp-monthly-fee" type="number" min="0" step="100" class="mx-input" style="width: 100%;" value="${policy.monthlyFeeNgn}" required />
+          </div>
+
+          <div>
+            <label for="osp-annual-discount" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.3rem;">Annual Discount (%)</label>
+            <input id="osp-annual-discount" type="number" min="0" max="100" step="1" class="mx-input" style="width: 100%;" value="${policy.annualDiscountPercent}" required />
+          </div>
+
+          <div>
+            <label for="osp-markup" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.3rem;">Platform Markup (%)</label>
+            <input id="osp-markup" type="number" min="0" max="100" step="0.5" class="mx-input" style="width: 100%;" value="${policy.platformMarkupPercent}" required />
+          </div>
+
+          <div>
+            <label for="osp-max-farmers" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.3rem;">Max Enrolled Farmers</label>
+            <input id="osp-max-farmers" type="number" min="1" step="10" class="mx-input" style="width: 100%;" value="${policy.maxEnrolledFarmers}" required />
+          </div>
+
+          <div>
+            <label for="osp-max-staff" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.3rem;">Max Staff Seats</label>
+            <input id="osp-max-staff" type="number" min="1" step="1" class="mx-input" style="width: 100%;" value="${policy.maxStaffSeats}" required />
+          </div>
+        </div>
+
+        <div style="background: var(--mx-surface-muted); border: 1px solid var(--mx-border); border-radius: 8px; padding: 1rem; display: flex; flex-direction: column; gap: 0.75rem;">
+          <div style="display: flex; align-items: center; gap: 0.65rem;">
+            <input id="osp-promo-toggle" type="checkbox" style="width: 18px; height: 18px;" ${policy.freePromotionEnabled ? 'checked' : ''} />
+            <label for="osp-promo-toggle" style="font-weight: 700; font-size: 0.9rem; color: var(--mx-text-heading); cursor: pointer;">
+              Enable Free Institutional Outgrower Promotional Waiver
+            </label>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+            <div>
+              <label for="osp-promo-date" style="display: block; font-size: 0.8rem; color: var(--mx-text-muted); margin-bottom: 0.2rem;">Promotion End Date</label>
+              <input id="osp-promo-date" type="text" class="mx-input" style="width: 100%;" value="${escapeHtml(policy.freePromotionEndDate)}" placeholder="MM/DD/YYYY or YYYY-MM-DD" />
+            </div>
+            <div>
+              <label for="osp-promo-days" style="display: block; font-size: 0.8rem; color: var(--mx-text-muted); margin-bottom: 0.2rem;">Promotion Days Remaining</label>
+              <input id="osp-promo-days" type="number" min="0" class="mx-input" style="width: 100%;" value="${policy.freePromotionDaysLeft}" />
+            </div>
+          </div>
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; gap: 0.75rem;">
+          <button type="submit" id="btn-save-org-policy" class="mx-btn mx-btn-primary" style="font-weight: 700;">
+            ${renderIcon('check', { size: 16 })}
+            <span>Save Organization Policy</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  `;
+}
 
 export function renderOrganizationDashboard(data: any, userContext: any): string {
   const orgProfile = data || {};
@@ -33,7 +216,7 @@ export function renderOrganizationDashboard(data: any, userContext: any): string
   const recentListings = Array.isArray(orgProfile.recentListings) ? orgProfile.recentListings : [];
   const enrolledFarmers = Array.isArray(orgProfile.enrolledFarmers) ? orgProfile.enrolledFarmers : [];
   const activeTab = orgProfile.activeTab || 'inputs';
-  const subscriptionPolicy = resolveVendorSubscriptionPolicy(orgProfile.subscriptionPolicy);
+  const subscriptionPolicy = resolveOrgSubscriptionPolicy(orgProfile.subscriptionPolicy);
 
   const isSuperAdmin = Array.isArray(userContext?.roles) && userContext.roles.includes('MADOX_ADMIN');
 
@@ -321,8 +504,8 @@ export function renderOrganizationDashboard(data: any, userContext: any): string
       <!-- SECTION 4: SUBSCRIPTION                                   -->
       <!-- ========================================================= -->
       <section id="otab_panel_subscription" class="org-tab-panel" style="display: ${resolvedTab === 'subscription' ? 'flex' : 'none'}; flex-direction: column; gap: 1.5rem;">
-        ${renderVendorSubscriptionCard(subscriptionPolicy)}
-        ${isSuperAdmin ? renderSuperAdminVendorSubscriptionControls(subscriptionPolicy) : ''}
+        ${renderOrganizationSubscriptionCard(subscriptionPolicy)}
+        ${isSuperAdmin ? renderSuperAdminOrgSubscriptionControls(subscriptionPolicy) : ''}
       </section>
 
       <!-- ========================================================= -->
@@ -535,11 +718,13 @@ export function renderOrganizationDashboard(data: any, userContext: any): string
               <table class="mx-table" style="width: 100%; border-collapse: collapse; text-align: left;">
                 <thead>
                   <tr style="border-bottom: 2px solid var(--mx-border);">
+                    <th style="padding: 0.75rem;">Farmer Profile</th>
                     <th style="padding: 0.75rem;">Farmer Name &amp; Contact</th>
                     <th style="padding: 0.75rem;">Farm Plot &amp; Crop</th>
-                    <th style="padding: 0.75rem;">Assigned Hectares</th>
-                    <th style="padding: 0.75rem;">GPS Location</th>
+                    <th style="padding: 0.75rem;">Assigned Area</th>
+                    <th style="padding: 0.75rem;">GPS Coordinates</th>
                     <th style="padding: 0.75rem;">Farm Picture</th>
+                    <th style="padding: 0.75rem;">Settlement Bank</th>
                     <th style="padding: 0.75rem;">Status</th>
                   </tr>
                 </thead>
@@ -547,8 +732,17 @@ export function renderOrganizationDashboard(data: any, userContext: any): string
                   ${enrolledFarmers.map((f: any) => `
                     <tr style="border-bottom: 1px solid var(--mx-border);">
                       <td style="padding: 0.75rem;">
+                        ${f.farmerPhotoDataUrl
+                          ? `<img src="${escapeHtml(f.farmerPhotoDataUrl)}" alt="${escapeHtml(f.fullName)}" style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover; border: 2px solid var(--mx-brand-primary);" />`
+                          : `<div style="width: 44px; height: 44px; border-radius: 50%; background: var(--mx-brand-subtle, #ecfdf5); color: var(--mx-brand-primary, #065f46); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.95rem; border: 1px solid var(--mx-border);">
+                              ${escapeHtml((f.fullName || 'F').charAt(0).toUpperCase())}
+                            </div>`
+                        }
+                      </td>
+                      <td style="padding: 0.75rem;">
                         <div style="font-weight: 700; color: var(--mx-text-heading);">${escapeHtml(f.fullName)}</div>
                         <div style="font-size: 0.8rem; color: var(--mx-text-muted);">${escapeHtml(f.phoneNumber)} &bull; ${escapeHtml(f.lgaOrCommunity || '')}, ${escapeHtml(f.stateProvince || '')}</div>
+                        ${f.ninNumber ? `<div style="font-size: 0.75rem; color: var(--mx-text-muted); font-family: var(--mx-font-mono);">NIN: ${escapeHtml(f.ninNumber)}</div>` : ''}
                       </td>
                       <td style="padding: 0.75rem;">
                         <div style="font-weight: 600; color: var(--mx-text-heading);">${escapeHtml(f.farmName || 'Primary Plot')}</div>
@@ -556,13 +750,21 @@ export function renderOrganizationDashboard(data: any, userContext: any): string
                       </td>
                       <td style="padding: 0.75rem; font-weight: 700; color: var(--mx-brand-primary);">${Number(f.assignedHectares || 0).toFixed(2)} Ha</td>
                       <td style="padding: 0.75rem; font-family: var(--mx-font-mono); font-size: 0.8rem;">
-                        ${f.gpsCoordinates ? `${f.gpsCoordinates.latitude}, ${f.gpsCoordinates.longitude}` : 'N/A'}
+                        ${f.gpsCoordinates ? `${f.gpsCoordinates.latitude}, ${f.gpsCoordinates.longitude}` : (f.latitude && f.longitude ? `${f.latitude}, ${f.longitude}` : 'N/A')}
                       </td>
                       <td style="padding: 0.75rem;">
                         ${f.farmPhotoDataUrl
-                          ? `<img src="${escapeHtml(f.farmPhotoDataUrl)}" alt="Farm photo" style="width: 56px; height: 40px; object-fit: cover; border-radius: 6px; border: 1px solid var(--mx-border);" />`
-                          : `<span style="font-size: 0.8rem; color: var(--mx-text-muted);">Captured</span>`
+                          ? `<img src="${escapeHtml(f.farmPhotoDataUrl)}" alt="Farm photo" style="width: 58px; height: 42px; object-fit: cover; border-radius: 6px; border: 1px solid var(--mx-border);" />`
+                          : `<span style="font-size: 0.8rem; color: var(--mx-text-muted);">No Farm Photo</span>`
                         }
+                      </td>
+                      <td style="padding: 0.75rem; font-size: 0.82rem;">
+                        ${f.bankAccountNumber ? `
+                          <div style="font-weight: 600; font-family: var(--mx-font-mono); color: var(--mx-text-heading);">${escapeHtml(f.bankAccountNumberMasked || ('••••••' + f.bankAccountNumber.slice(-4)))}</div>
+                          <div style="color: var(--mx-text-muted); font-size: 0.75rem;">${escapeHtml(f.bankName || 'Verified Bank')} &bull; ${escapeHtml(f.bankAccountName || f.fullName)}</div>
+                        ` : `
+                          <span style="color: var(--mx-text-muted); font-size: 0.78rem;">Not Provided</span>
+                        `}
                       </td>
                       <td style="padding: 0.75rem;">
                         ${renderBadge({ label: f.status || 'ACTIVE', tone: 'success' })}
@@ -885,12 +1087,48 @@ export function renderOrganizationDashboard(data: any, userContext: any): string
             <div id="oef-gps-status" style="font-size: 0.75rem; color: var(--mx-text-muted); margin-top: 0.35rem;">Click 'Capture Current GPS' to record satellite coordinates.</div>
           </div>
 
+          <!-- Farmer Profile Picture Upload -->
+          <div style="padding: 0.85rem; background: var(--mx-surface-muted); border-radius: 8px; border: 1px solid var(--mx-border);">
+            <label for="oef-farmer-photo" style="display: block; font-weight: 700; font-size: 0.85rem; color: var(--mx-text-heading); margin-bottom: 0.35rem;">
+              Farmer Profile Picture (Passport / Face Photograph) *
+            </label>
+            <input id="oef-farmer-photo" type="file" accept="image/jpeg,image/png,image/webp" class="mx-input" style="width: 100%; padding: 0.45rem;" onchange="handleOrgFarmerProfilePhotoPreview(this)" />
+            <div id="oef-farmer-photo-preview-wrap" style="display: none; margin-top: 0.6rem; align-items: center; gap: 0.75rem;">
+              <img id="oef-farmer-photo-preview" src="" alt="Farmer Profile Preview" style="width: 56px; height: 56px; object-fit: cover; border-radius: 50%; border: 2px solid var(--mx-brand-primary);" />
+              <span style="font-size: 0.8rem; color: var(--mx-brand-accent); font-weight: 600;">Farmer photo ready</span>
+            </div>
+          </div>
+
           <!-- Farm Photo Upload -->
           <div style="padding: 0.85rem; background: var(--mx-surface-muted); border-radius: 8px; border: 1px solid var(--mx-border);">
-            <label style="display: block; font-weight: 700; font-size: 0.85rem; color: var(--mx-text-heading); margin-bottom: 0.35rem;">Farm Picture Upload</label>
-            <input type="file" accept="image/*" class="mx-input" style="width: 100%;" onchange="handleOrgFarmerPhotoPreview(this)" />
-            <div id="oef-photo-preview-wrap" style="display: none; margin-top: 0.5rem;">
-              <img id="oef-photo-preview" src="" alt="Farm photo preview" style="max-height: 120px; border-radius: 6px; border: 1px solid var(--mx-border);" />
+            <label for="oef-farm-photo" style="display: block; font-weight: 700; font-size: 0.85rem; color: var(--mx-text-heading); margin-bottom: 0.35rem;">
+              Farm Picture Upload (Photograph of the Farm) *
+            </label>
+            <input id="oef-farm-photo" type="file" accept="image/jpeg,image/png,image/webp" class="mx-input" style="width: 100%; padding: 0.45rem;" onchange="handleOrgFarmPhotoPreview(this)" />
+            <div id="oef-farm-photo-preview-wrap" style="display: none; margin-top: 0.6rem; align-items: center; gap: 0.75rem;">
+              <img id="oef-farm-photo-preview" src="" alt="Farm photo preview" style="width: 80px; height: 56px; object-fit: cover; border-radius: 6px; border: 1px solid var(--mx-border);" />
+              <span style="font-size: 0.8rem; color: var(--mx-brand-accent); font-weight: 600;">Farm photo ready</span>
+            </div>
+          </div>
+
+          <!-- Farmer Bank Account Details -->
+          <div style="padding: 0.85rem; background: var(--mx-surface-muted); border-radius: 8px; border: 1px solid var(--mx-border);">
+            <label style="display: block; font-weight: 700; font-size: 0.85rem; color: var(--mx-text-heading); margin-bottom: 0.5rem;">
+              Farmer Bank Account Details (Disbursements &amp; Settlements)
+            </label>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 0.75rem;">
+              <div>
+                <label for="oef-bank-name" style="display: block; font-size: 0.78rem; color: var(--mx-text-muted); margin-bottom: 0.2rem;">Bank Name</label>
+                <input id="oef-bank-name" type="text" class="mx-input" style="width: 100%;" placeholder="e.g. Zenith Bank" />
+              </div>
+              <div>
+                <label for="oef-bank-num" style="display: block; font-size: 0.78rem; color: var(--mx-text-muted); margin-bottom: 0.2rem;">Account Number (10 Digits)</label>
+                <input id="oef-bank-num" type="text" maxlength="10" inputmode="numeric" class="mx-input" style="width: 100%; font-family: var(--mx-font-mono);" placeholder="0123456789" />
+              </div>
+            </div>
+            <div>
+              <label for="oef-bank-name-holder" style="display: block; font-size: 0.78rem; color: var(--mx-text-muted); margin-bottom: 0.2rem;">Account Name (Verified Beneficiary)</label>
+              <input id="oef-bank-name-holder" type="text" class="mx-input" style="width: 100%;" placeholder="e.g. Ibrahim Musa" />
             </div>
           </div>
 
@@ -905,7 +1143,8 @@ export function renderOrganizationDashboard(data: any, userContext: any): string
     <script>
       var orgPartyId = ${JSON.stringify(orgProfile.partyId || userContext?.partyId || 'pty_org')};
       var orgAvailableBalance = ${Number(availableWalletBalance) || 0};
-      var orgCapturedFarmerPhotoDataUrl = '';
+      var orgCapturedFarmerProfilePhotoDataUrl = '';
+      var orgCapturedFarmPhotoDataUrl = '';
 
       function showOrgBanner(msg, isError) {
         var el = document.getElementById('org-status-banner');
@@ -1403,15 +1642,28 @@ export function renderOrganizationDashboard(data: any, userContext: any): string
         }
       }
 
-      function handleOrgFarmerPhotoPreview(input) {
-        if (!input.files || !input.files[0]) return;
+      function handleOrgFarmerProfilePhotoPreview(input) {
+        if (!input || !input.files || !input.files[0]) return;
         var reader = new FileReader();
         reader.onload = function(e) {
-          orgCapturedFarmerPhotoDataUrl = e.target.result;
-          var img = document.getElementById('oef-photo-preview');
-          var wrap = document.getElementById('oef-photo-preview-wrap');
+          orgCapturedFarmerProfilePhotoDataUrl = e.target.result;
+          var img = document.getElementById('oef-farmer-photo-preview');
+          var wrap = document.getElementById('oef-farmer-photo-preview-wrap');
           if (img) img.src = e.target.result;
-          if (wrap) wrap.style.display = 'block';
+          if (wrap) wrap.style.display = 'flex';
+        };
+        reader.readAsDataURL(input.files[0]);
+      }
+
+      function handleOrgFarmPhotoPreview(input) {
+        if (!input || !input.files || !input.files[0]) return;
+        var reader = new FileReader();
+        reader.onload = function(e) {
+          orgCapturedFarmPhotoDataUrl = e.target.result;
+          var img = document.getElementById('oef-farm-photo-preview');
+          var wrap = document.getElementById('oef-farm-photo-preview-wrap');
+          if (img) img.src = e.target.result;
+          if (wrap) wrap.style.display = 'flex';
         };
         reader.readAsDataURL(input.files[0]);
       }
@@ -1419,25 +1671,30 @@ export function renderOrganizationDashboard(data: any, userContext: any): string
       async function submitOrgEnrollFarmer(e) {
         e.preventDefault();
         var btn = document.getElementById('btn-submit-org-enroll-farmer');
-        btn.disabled = true;
-        btn.textContent = 'Enrolling...';
+        if (btn) { btn.disabled = true; btn.textContent = 'Enrolling...'; }
         try {
           var body = {
-            firstName: document.getElementById('oef-first-name').value,
-            lastName: document.getElementById('oef-last-name').value,
-            phoneNumber: document.getElementById('oef-phone').value,
-            nationalIdentityNumber: document.getElementById('oef-nin').value || undefined,
+            firstName: document.getElementById('oef-first-name').value.trim(),
+            lastName: document.getElementById('oef-last-name').value.trim(),
+            phoneNumber: document.getElementById('oef-phone').value.trim(),
+            ninNumber: document.getElementById('oef-nin') ? document.getElementById('oef-nin').value.trim() : undefined,
             gender: document.getElementById('oef-gender').value,
-            farmName: document.getElementById('oef-farm-name').value,
+            farmName: document.getElementById('oef-farm-name').value.trim(),
             primaryCrop: document.getElementById('oef-crop').value,
             assignedHectares: parseFloat(document.getElementById('oef-hectares').value),
-            stateProvince: document.getElementById('oef-state').value,
-            lgaOrCommunity: document.getElementById('oef-lga').value,
-            gpsCoordinates: (document.getElementById('oef-lat').value && document.getElementById('oef-lng').value) ? {
+            stateProvince: document.getElementById('oef-state').value.trim(),
+            lgaOrCommunity: document.getElementById('oef-lga').value.trim(),
+            latitude: document.getElementById('oef-lat') ? parseFloat(document.getElementById('oef-lat').value) : undefined,
+            longitude: document.getElementById('oef-lng') ? parseFloat(document.getElementById('oef-lng').value) : undefined,
+            gpsCoordinates: (document.getElementById('oef-lat')?.value && document.getElementById('oef-lng')?.value) ? {
               latitude: parseFloat(document.getElementById('oef-lat').value),
               longitude: parseFloat(document.getElementById('oef-lng').value)
             } : undefined,
-            farmPhotoDataUrl: orgCapturedFarmerPhotoDataUrl || undefined
+            farmerPhotoDataUrl: orgCapturedFarmerProfilePhotoDataUrl || undefined,
+            farmPhotoDataUrl: orgCapturedFarmPhotoDataUrl || undefined,
+            bankName: document.getElementById('oef-bank-name') ? document.getElementById('oef-bank-name').value.trim() : undefined,
+            bankAccountNumber: document.getElementById('oef-bank-num') ? document.getElementById('oef-bank-num').value.trim() : undefined,
+            bankAccountName: document.getElementById('oef-bank-name-holder') ? document.getElementById('oef-bank-name-holder').value.trim() : undefined
           };
           var res = await fetch('/api/v1/vendor/farmers', {
             method: 'POST',
@@ -1447,12 +1704,58 @@ export function renderOrganizationDashboard(data: any, userContext: any): string
           var payload = await res.json();
           if (!res.ok) throw new Error(payload.error || 'Failed to enroll farmer');
           closeOrgEnrollFarmerModal();
-          showOrgBanner('Farmer ' + payload.farmer.fullName + ' enrolled successfully! Reloading...', false);
+          showOrgBanner('Farmer ' + (payload.farmer ? payload.farmer.fullName : payload.fullName) + ' enrolled successfully! Reloading...', false);
           setTimeout(function() { window.location.href = '/organization?tab=farmers'; }, 600);
         } catch (err) {
           showOrgBanner(err.message || 'Unable to enroll farmer.', true);
-          btn.disabled = false;
-          btn.textContent = 'Enroll & Save Plot';
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = 'Enroll & Save Plot';
+          }
+        }
+      }
+
+      async function submitOrgSubscriptionPolicy(e) {
+        e.preventDefault();
+        var btn = document.getElementById('btn-save-org-policy');
+        if (btn) { btn.disabled = true; btn.textContent = 'Saving Organization Policy...'; }
+        var banner = document.getElementById('org-policy-feedback-banner');
+        try {
+          var payload = {
+            tierName: document.getElementById('osp-tier-name').value.trim(),
+            monthlyFeeNgn: parseFloat(document.getElementById('osp-monthly-fee').value),
+            annualDiscountPercent: parseFloat(document.getElementById('osp-annual-discount').value),
+            platformMarkupPercent: parseFloat(document.getElementById('osp-markup').value),
+            maxEnrolledFarmers: parseInt(document.getElementById('osp-max-farmers').value, 10),
+            maxStaffSeats: parseInt(document.getElementById('osp-max-staff').value, 10),
+            freePromotionEnabled: document.getElementById('osp-promo-toggle').checked,
+            freePromotionEndDate: document.getElementById('osp-promo-date').value.trim(),
+            freePromotionDaysLeft: parseInt(document.getElementById('osp-promo-days').value, 10)
+          };
+          var res = await fetch('/api/v1/admin/organization-subscription-policy', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          var data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Failed to update organization policy');
+          if (banner) {
+            banner.style.display = 'block';
+            banner.style.background = '#ecfdf5';
+            banner.style.color = '#065f46';
+            banner.style.border = '1px solid #34d399';
+            banner.textContent = '✓ Organization subscription policy saved successfully!';
+          }
+          setTimeout(function() { window.location.reload(); }, 800);
+        } catch (err) {
+          if (banner) {
+            banner.style.display = 'block';
+            banner.style.background = '#fef2f2';
+            banner.style.color = '#991b1b';
+            banner.style.border = '1px solid #f87171';
+            banner.textContent = err.message || 'Failed to update policy';
+          }
+          if (btn) { btn.disabled = false; btn.textContent = 'Save Organization Policy'; }
         }
       }
 

@@ -1173,6 +1173,7 @@ export class MatipRepository {
   private runtimePersistencePath: string | null = null;
 
   private vendorSubscriptionPolicy: {
+    tierName?: string;
     monthlyFeeNgn: number;
     annualFeeNgn: number;
     annualDiscountPercent: number;
@@ -1184,6 +1185,7 @@ export class MatipRepository {
     updatedAt: string;
     updatedByUserId?: string;
   } = {
+    tierName: 'Standard Vendor Listing',
     monthlyFeeNgn: 1000,
     annualFeeNgn: 8400,
     annualDiscountPercent: 30,
@@ -1192,6 +1194,34 @@ export class MatipRepository {
     freePromotionEndDate: '1/13/2027',
     freePromotionDaysLeft: 88,
     maxProductsPerVendor: 100,
+    updatedAt: new Date().toISOString(),
+    updatedByUserId: 'SYSTEM'
+  };
+
+  private organizationSubscriptionPolicy: {
+    tierName: string;
+    monthlyFeeNgn: number;
+    annualFeeNgn: number;
+    annualDiscountPercent: number;
+    platformMarkupPercent: number;
+    freePromotionEnabled: boolean;
+    freePromotionEndDate: string;
+    freePromotionDaysLeft: number;
+    maxEnrolledFarmers: number;
+    maxStaffSeats: number;
+    updatedAt: string;
+    updatedByUserId?: string;
+  } = {
+    tierName: 'Enterprise Agribusiness & Outgrower',
+    monthlyFeeNgn: 15000,
+    annualFeeNgn: 126000,
+    annualDiscountPercent: 30,
+    platformMarkupPercent: 3,
+    freePromotionEnabled: false,
+    freePromotionEndDate: '12/31/2026',
+    freePromotionDaysLeft: 120,
+    maxEnrolledFarmers: 500,
+    maxStaffSeats: 10,
     updatedAt: new Date().toISOString(),
     updatedByUserId: 'SYSTEM'
   };
@@ -1294,6 +1324,115 @@ export class MatipRepository {
 
     this.flushRuntimePersistence();
     return structuredClone(this.vendorSubscriptionPolicy);
+  }
+
+  public getOrganizationSubscriptionPolicy() {
+    return structuredClone(this.organizationSubscriptionPolicy);
+  }
+
+  public updateOrganizationSubscriptionPolicy(
+    updates: Partial<{
+      tierName: string;
+      monthlyFeeNgn: number;
+      annualFeeNgn: number;
+      annualDiscountPercent: number;
+      platformMarkupPercent: number;
+      freePromotionEnabled: boolean;
+      freePromotionEndDate: string;
+      freePromotionDaysLeft: number;
+      maxEnrolledFarmers: number;
+      maxStaffSeats: number;
+    }>,
+    actorUserId = 'SYSTEM'
+  ) {
+    const beforeState = structuredClone(this.organizationSubscriptionPolicy);
+    const next = { ...this.organizationSubscriptionPolicy };
+
+    if (updates.tierName !== undefined && String(updates.tierName).trim()) {
+      next.tierName = String(updates.tierName).trim();
+    }
+
+    if (updates.monthlyFeeNgn !== undefined) {
+      const val = Number(updates.monthlyFeeNgn);
+      if (!Number.isFinite(val) || val < 0) {
+        throw new Error('Monthly subscription fee must be a non-negative number.');
+      }
+      next.monthlyFeeNgn = Math.round(val);
+    }
+
+    if (updates.annualDiscountPercent !== undefined) {
+      const val = Number(updates.annualDiscountPercent);
+      if (!Number.isFinite(val) || val < 0 || val > 100) {
+        throw new Error('Annual discount percentage must be between 0 and 100.');
+      }
+      next.annualDiscountPercent = Number(val.toFixed(2));
+    }
+
+    if (updates.annualFeeNgn !== undefined) {
+      const val = Number(updates.annualFeeNgn);
+      if (!Number.isFinite(val) || val < 0) {
+        throw new Error('Annual subscription fee must be a non-negative number.');
+      }
+      next.annualFeeNgn = Math.round(val);
+    } else if (updates.monthlyFeeNgn !== undefined || updates.annualDiscountPercent !== undefined) {
+      next.annualFeeNgn = Math.round(next.monthlyFeeNgn * 12 * (1 - next.annualDiscountPercent / 100));
+    }
+
+    if (updates.platformMarkupPercent !== undefined) {
+      const val = Number(updates.platformMarkupPercent);
+      if (!Number.isFinite(val) || val < 0 || val > 100) {
+        throw new Error('Platform markup percentage must be between 0 and 100.');
+      }
+      next.platformMarkupPercent = Number(val.toFixed(2));
+    }
+
+    if (updates.freePromotionEnabled !== undefined) {
+      next.freePromotionEnabled = Boolean(updates.freePromotionEnabled);
+    }
+
+    if (updates.freePromotionEndDate !== undefined && String(updates.freePromotionEndDate).trim()) {
+      next.freePromotionEndDate = String(updates.freePromotionEndDate).trim();
+    }
+
+    if (updates.freePromotionDaysLeft !== undefined) {
+      const val = Number(updates.freePromotionDaysLeft);
+      if (!Number.isFinite(val) || val < 0) {
+        throw new Error('Promotion days remaining must be a non-negative number.');
+      }
+      next.freePromotionDaysLeft = Math.round(val);
+    }
+
+    if (updates.maxEnrolledFarmers !== undefined) {
+      const val = Number(updates.maxEnrolledFarmers);
+      if (!Number.isFinite(val) || val < 1) {
+        throw new Error('Maximum enrolled farmers must be at least 1.');
+      }
+      next.maxEnrolledFarmers = Math.round(val);
+    }
+
+    if (updates.maxStaffSeats !== undefined) {
+      const val = Number(updates.maxStaffSeats);
+      if (!Number.isFinite(val) || val < 1) {
+        throw new Error('Maximum staff seats must be at least 1.');
+      }
+      next.maxStaffSeats = Math.round(val);
+    }
+
+    next.updatedAt = new Date().toISOString();
+    next.updatedByUserId = actorUserId;
+    this.organizationSubscriptionPolicy = next;
+
+    this.recordAudit('OrganizationSubscriptionPolicy.Updated', 'org_subscription_policy', next, {
+      actorUserId,
+      beforeState,
+      afterState: next,
+      category: 'SYSTEM_CONFIGURATION',
+      action: 'UPDATE_ORGANIZATION_SUBSCRIPTION_POLICY',
+      summary: `Super Admin (${actorUserId}) updated Organization Subscription Policy: Tier=${next.tierName}, Monthly=₦${next.monthlyFeeNgn}, Annual=₦${next.annualFeeNgn}, FarmersLimit=${next.maxEnrolledFarmers}, StaffSeats=${next.maxStaffSeats}, FreePromo=${next.freePromotionEnabled}`
+    });
+
+    this.flushRuntimePersistence();
+    return structuredClone(this.organizationSubscriptionPolicy);
   }
 
   /**

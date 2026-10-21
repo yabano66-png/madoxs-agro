@@ -823,17 +823,25 @@ export function renderVendorDashboard(data: any, userContext: any): string {
               <table class="mx-table" style="width: 100%; border-collapse: collapse; text-align: left;">
                 <thead>
                   <tr style="border-bottom: 2px solid var(--mx-border);">
-                    <th style="padding: 0.75rem;">Farmer Name &amp; Contact</th>
+                    <th style="padding: 0.75rem;">Farmer</th>
+                    <th style="padding: 0.75rem;">Name &amp; Contact</th>
                     <th style="padding: 0.75rem;">Farm Plot &amp; Crop</th>
-                    <th style="padding: 0.75rem;">Assigned Hectares</th>
-                    <th style="padding: 0.75rem;">GPS Location</th>
-                    <th style="padding: 0.75rem;">Farm Picture</th>
+                    <th style="padding: 0.75rem;">Assigned Area</th>
+                    <th style="padding: 0.75rem;">GPS Coordinates</th>
+                    <th style="padding: 0.75rem;">Farm Photo</th>
+                    <th style="padding: 0.75rem;">Bank Details</th>
                     <th style="padding: 0.75rem;">Status</th>
                   </tr>
                 </thead>
                 <tbody>
                   ${enrolledFarmers.map((f: any) => `
                     <tr style="border-bottom: 1px solid var(--mx-border);">
+                      <td style="padding: 0.75rem;">
+                        ${f.farmerPhotoDataUrl
+                          ? `<img src="${escapeHtml(f.farmerPhotoDataUrl)}" alt="${escapeHtml(f.fullName)}" style="width: 42px; height: 42px; border-radius: 50%; object-fit: cover; border: 1.5px solid var(--mx-border);" />`
+                          : `<div style="width: 42px; height: 42px; border-radius: 50%; background: var(--mx-surface-muted); color: var(--mx-text-heading); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.85rem; border: 1.5px solid var(--mx-border);">${(f.fullName || 'F').split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase()}</div>`
+                        }
+                      </td>
                       <td style="padding: 0.75rem;">
                         <div style="font-weight: 700; color: var(--mx-text-heading);">${escapeHtml(f.fullName)}</div>
                         <div style="font-size: 0.8rem; color: var(--mx-text-muted);">${escapeHtml(f.phoneNumber)} &bull; ${escapeHtml(f.lgaOrCommunity)}, ${escapeHtml(f.stateProvince)}</div>
@@ -848,8 +856,15 @@ export function renderVendorDashboard(data: any, userContext: any): string {
                       </td>
                       <td style="padding: 0.75rem;">
                         ${f.farmPhotoDataUrl
-                          ? `<img src="${escapeHtml(f.farmPhotoDataUrl)}" alt="Farm photo for ${escapeHtml(f.fullName)}" style="width: 56px; height: 40px; object-fit: cover; border-radius: 6px; border: 1px solid var(--mx-border);" />`
-                          : `<span style="font-size: 0.8rem; color: var(--mx-text-muted);">Captured</span>`
+                          ? `<img src="${escapeHtml(f.farmPhotoDataUrl)}" alt="Farm photo for ${escapeHtml(f.fullName)}" style="width: 58px; height: 42px; object-fit: cover; border-radius: 6px; border: 1px solid var(--mx-border);" />`
+                          : `<div style="width: 58px; height: 42px; border-radius: 6px; background: var(--mx-surface-muted); border: 1px dashed var(--mx-border); display: flex; align-items: center; justify-content: center; font-size: 0.72rem; color: var(--mx-text-muted);">No Farm Pic</div>`
+                        }
+                      </td>
+                      <td style="padding: 0.75rem;">
+                        ${f.maskedBankAccountNumber || f.bankAccount
+                          ? `<div style="font-family: var(--mx-font-mono); font-weight: 600; font-size: 0.82rem; color: var(--mx-text-heading);">${f.maskedBankAccountNumber || ('••••••' + (f.bankAccount?.accountNumber || '').slice(-4))}</div>
+                             <div style="font-size: 0.75rem; color: var(--mx-text-muted);">${escapeHtml(f.bankAccount?.bankName || 'Verified Bank')}</div>`
+                          : `<span style="font-size: 0.8rem; color: var(--mx-text-muted);">Not provided</span>`
                         }
                       </td>
                       <td style="padding: 0.75rem;">
@@ -1128,15 +1143,48 @@ export function renderVendorDashboard(data: any, userContext: any): string {
             <div id="ef-gps-status" style="font-size: 0.75rem; color: var(--mx-brand-accent); margin-top: 0.35rem; font-weight: 600;"></div>
           </div>
 
+          <!-- Farmer Profile Picture Upload -->
+          <div style="padding: 0.9rem; background: var(--mx-surface-muted); border: 1px solid var(--mx-border); border-radius: var(--mx-radius-md);">
+            <label for="ef-farmer-photo" style="display: block; font-weight: 700; font-size: 0.85rem; color: var(--mx-text-heading); margin-bottom: 0.35rem;">
+              Farmer Profile Picture (Passport / Face Photograph) *
+            </label>
+            <input id="ef-farmer-photo" type="file" accept="image/jpeg,image/png,image/webp" class="mx-input" style="width: 100%; padding: 0.45rem;" onchange="handleFarmerProfilePhotoPreview(this)" />
+            <div id="ef-farmer-photo-preview-wrap" style="display: none; margin-top: 0.6rem; align-items: center; gap: 0.75rem;">
+              <img id="ef-farmer-photo-preview" src="" alt="Farmer Profile Preview" style="width: 60px; height: 60px; object-fit: cover; border-radius: 50%; border: 2px solid var(--mx-brand-primary);" />
+              <span style="font-size: 0.8rem; color: var(--mx-brand-accent); font-weight: 600;">Farmer photograph ready for upload</span>
+            </div>
+          </div>
+
           <!-- Farm Picture Upload -->
           <div style="padding: 0.9rem; background: var(--mx-surface-muted); border: 1px solid var(--mx-border); border-radius: var(--mx-radius-md);">
-            <label for="ef-photo" style="display: block; font-weight: 700; font-size: 0.85rem; color: var(--mx-text-heading); margin-bottom: 0.35rem;">
-              Upload Farm Picture
+            <label for="ef-farm-photo" style="display: block; font-weight: 700; font-size: 0.85rem; color: var(--mx-text-heading); margin-bottom: 0.35rem;">
+              Farm Picture (Real Photograph of Farmer's Actual Farm) *
             </label>
-            <input id="ef-photo" type="file" accept="image/*" class="mx-input" style="width: 100%; padding: 0.45rem;" onchange="handleFarmerPhotoPreview(this)" />
-            <div id="ef-photo-preview-wrap" style="display: none; margin-top: 0.6rem; align-items: center; gap: 0.75rem;">
-              <img id="ef-photo-preview" src="" alt="Farm Preview" style="width: 84px; height: 60px; object-fit: cover; border-radius: 6px; border: 1px solid var(--mx-border);" />
+            <input id="ef-farm-photo" type="file" accept="image/jpeg,image/png,image/webp" class="mx-input" style="width: 100%; padding: 0.45rem;" onchange="handleFarmPhotoPreview(this)" />
+            <div id="ef-farm-photo-preview-wrap" style="display: none; margin-top: 0.6rem; align-items: center; gap: 0.75rem;">
+              <img id="ef-farm-photo-preview" src="" alt="Farm Preview" style="width: 84px; height: 60px; object-fit: cover; border-radius: 6px; border: 1px solid var(--mx-border);" />
               <span style="font-size: 0.8rem; color: var(--mx-brand-accent); font-weight: 600;">Farm picture ready for upload</span>
+            </div>
+          </div>
+
+          <!-- Farmer Bank Account Details -->
+          <div style="padding: 0.9rem; background: var(--mx-surface-muted); border: 1px solid var(--mx-border); border-radius: var(--mx-radius-md);">
+            <label style="display: block; font-weight: 700; font-size: 0.85rem; color: var(--mx-text-heading); margin-bottom: 0.5rem;">
+              Farmer Bank Account Details (Disbursements &amp; Settlements)
+            </label>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 0.75rem;">
+              <div>
+                <label for="ef-bank-name" style="display: block; font-size: 0.78rem; color: var(--mx-text-muted); margin-bottom: 0.2rem;">Bank Name</label>
+                <input id="ef-bank-name" type="text" class="mx-input" style="width: 100%;" placeholder="e.g. First Bank of Nigeria" />
+              </div>
+              <div>
+                <label for="ef-bank-num" style="display: block; font-size: 0.78rem; color: var(--mx-text-muted); margin-bottom: 0.2rem;">Account Number (10 Digits)</label>
+                <input id="ef-bank-num" type="text" maxlength="10" inputmode="numeric" class="mx-input" style="width: 100%; font-family: var(--mx-font-mono);" placeholder="0123456789" />
+              </div>
+            </div>
+            <div>
+              <label for="ef-bank-name-holder" style="display: block; font-size: 0.78rem; color: var(--mx-text-muted); margin-bottom: 0.2rem;">Account Name (Verified Beneficiary Name)</label>
+              <input id="ef-bank-name-holder" type="text" class="mx-input" style="width: 100%;" placeholder="e.g. Ibrahim Musa" />
             </div>
           </div>
 
@@ -1176,6 +1224,19 @@ export function renderVendorDashboard(data: any, userContext: any): string {
               <option value="UREA_46">Urea 46% Fertilizer (UREA_46)</option>
             </select>
           </div>
+
+          <!-- Dedicated Commodity Picture Upload with Preview -->
+          <div style="padding: 0.85rem; background: var(--mx-surface-muted); border: 1px solid var(--mx-border); border-radius: var(--mx-radius-md);">
+            <label for="nl-photo" style="display: block; font-weight: 600; font-size: 0.85rem; color: var(--mx-text-heading); margin-bottom: 0.3rem;">
+              Commodity / Product Picture
+            </label>
+            <input id="nl-photo" type="file" accept="image/jpeg,image/png,image/webp" class="mx-input" style="width: 100%; padding: 0.4rem;" onchange="handleNewListingPhotoPreview(this)" />
+            <div id="nl-photo-preview-wrap" style="display: none; margin-top: 0.5rem; align-items: center; gap: 0.75rem;">
+              <img id="nl-photo-preview" src="" alt="Commodity Preview" style="width: 80px; height: 56px; object-fit: cover; border-radius: 6px; border: 1px solid var(--mx-border);" />
+              <span style="font-size: 0.8rem; color: var(--mx-brand-accent); font-weight: 600;">Product picture ready</span>
+            </div>
+          </div>
+
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
             <div>
               <label style="display: block; font-weight: 500; margin-bottom: 0.25rem; font-size: 0.875rem;">Available Quantity (MT)</label>
@@ -1186,15 +1247,9 @@ export function renderVendorDashboard(data: any, userContext: any): string {
               <input id="nl-min-qty" type="number" min="0.5" step="0.5" class="mx-input" style="width: 100%;" value="5" required />
             </div>
           </div>
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
-            <div>
-              <label style="display: block; font-weight: 500; margin-bottom: 0.25rem; font-size: 0.875rem;">Unit Price (₦ / MT)</label>
-              <input id="nl-price" type="number" min="100" step="100" class="mx-input" style="width: 100%;" placeholder="450000" required />
-            </div>
-            <div>
-              <label style="display: block; font-weight: 500; margin-bottom: 0.25rem; font-size: 0.875rem;">Origin State / Location</label>
-              <input id="nl-state" type="text" class="mx-input" style="width: 100%;" placeholder="Kaduna" required />
-            </div>
+          <div>
+            <label style="display: block; font-weight: 500; margin-bottom: 0.25rem; font-size: 0.875rem;">Unit Price (₦ / MT)</label>
+            <input id="nl-price" type="number" min="100" step="100" class="mx-input" style="width: 100%;" placeholder="450000" required />
           </div>
           <div>
             <label style="display: block; font-weight: 500; margin-bottom: 0.25rem; font-size: 0.875rem;">Verified Lot ID (Optional)</label>
@@ -1212,7 +1267,9 @@ export function renderVendorDashboard(data: any, userContext: any): string {
       var isUnverifiedVendor = ${JSON.stringify(isUnverifiedVendor)};
       var vendorPartyId = ${JSON.stringify(userContext?.partyId || 'pty_default')};
       var vendorAvailableBalance = ${Number(availableWalletBalance) || 0};
-      var capturedFarmerPhotoDataUrl = '';
+      var capturedFarmerProfilePhotoDataUrl = '';
+      var capturedFarmPhotoDataUrl = '';
+      var capturedNewListingPhotoDataUrl = '';
 
       function switchVendorTab(tabId) {
         var panels = document.querySelectorAll('.vendor-tab-panel');
@@ -1318,14 +1375,40 @@ export function renderVendorDashboard(data: any, userContext: any): string {
         }
       }
 
-      function handleFarmerPhotoPreview(input) {
+      function handleFarmerProfilePhotoPreview(input) {
         if (!input || !input.files || !input.files[0]) return;
         var reader = new FileReader();
         reader.onload = function(ev) {
-          capturedFarmerPhotoDataUrl = ev.target.result;
-          var img = document.getElementById('ef-photo-preview');
-          var wrap = document.getElementById('ef-photo-preview-wrap');
-          if (img) img.src = capturedFarmerPhotoDataUrl;
+          capturedFarmerProfilePhotoDataUrl = ev.target.result;
+          var img = document.getElementById('ef-farmer-photo-preview');
+          var wrap = document.getElementById('ef-farmer-photo-preview-wrap');
+          if (img) img.src = capturedFarmerProfilePhotoDataUrl;
+          if (wrap) wrap.style.display = 'flex';
+        };
+        reader.readAsDataURL(input.files[0]);
+      }
+
+      function handleFarmPhotoPreview(input) {
+        if (!input || !input.files || !input.files[0]) return;
+        var reader = new FileReader();
+        reader.onload = function(ev) {
+          capturedFarmPhotoDataUrl = ev.target.result;
+          var img = document.getElementById('ef-farm-photo-preview');
+          var wrap = document.getElementById('ef-farm-photo-preview-wrap');
+          if (img) img.src = capturedFarmPhotoDataUrl;
+          if (wrap) wrap.style.display = 'flex';
+        };
+        reader.readAsDataURL(input.files[0]);
+      }
+
+      function handleNewListingPhotoPreview(input) {
+        if (!input || !input.files || !input.files[0]) return;
+        var reader = new FileReader();
+        reader.onload = function(ev) {
+          capturedNewListingPhotoDataUrl = ev.target.result;
+          var img = document.getElementById('nl-photo-preview');
+          var wrap = document.getElementById('nl-photo-preview-wrap');
+          if (img) img.src = capturedNewListingPhotoDataUrl;
           if (wrap) wrap.style.display = 'flex';
         };
         reader.readAsDataURL(input.files[0]);
@@ -1356,7 +1439,11 @@ export function renderVendorDashboard(data: any, userContext: any): string {
             assignedHectares: parseFloat(document.getElementById('ef-hectares').value),
             latitude: parseFloat(document.getElementById('ef-lat').value),
             longitude: parseFloat(document.getElementById('ef-lng').value),
-            farmPhotoDataUrl: capturedFarmerPhotoDataUrl || undefined
+            farmerPhotoDataUrl: capturedFarmerProfilePhotoDataUrl || undefined,
+            farmPhotoDataUrl: capturedFarmPhotoDataUrl || undefined,
+            bankName: document.getElementById('ef-bank-name') ? document.getElementById('ef-bank-name').value.trim() : undefined,
+            bankAccountNumber: document.getElementById('ef-bank-num') ? document.getElementById('ef-bank-num').value.trim() : undefined,
+            bankAccountName: document.getElementById('ef-bank-name-holder') ? document.getElementById('ef-bank-name-holder').value.trim() : undefined
           };
           var res = await fetch('/api/v1/vendor/farmers', {
             method: 'POST',
@@ -1787,7 +1874,7 @@ export function renderVendorDashboard(data: any, userContext: any): string {
         btn.disabled = true;
         btn.textContent = 'Publishing...';
         try {
-          var lotVal = document.getElementById('nl-lot').value.trim();
+          var lotVal = document.getElementById('nl-lot') ? document.getElementById('nl-lot').value.trim() : '';
           var res = await fetch('/api/v1/vendor/listings', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1798,7 +1885,8 @@ export function renderVendorDashboard(data: any, userContext: any): string {
               minOrderQuantityMt: minQty || 1,
               unitPrice: price,
               currency: 'NGN',
-              stateProvince: document.getElementById('nl-state').value.trim(),
+              commodityPhotoUrl: capturedNewListingPhotoDataUrl || undefined,
+              stateProvince: (document.getElementById('nl-state') ? document.getElementById('nl-state').value.trim() : '') || 'National',
               lotId: lotVal ? lotVal : undefined
             })
           });
