@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="madox_forest">#123C32</color>
+    <color name="madox_forest_dark">#0C2B24</color>
+    <color name="madox_emerald">#15966A</color>
+    <color name="madox_gold">#D9A441</color>
+    <color name="madox_bg">#F7F6F0</color>
+    <color name="madox_surface">#FFFFFF</color>
+    <color name="madox_surface_muted">#F1F5F2</color>
+    <color name="madox_border">#E4E9E5</color>
+    <color name="madox_text">#172B4D</color>
+    <color name="madox_text_secondary">#667085</color>
+    <color name="madox_danger">#B42318</color>
+    <color name="madox_danger_bg">#FEE4E2</color>
+    <color name="white">#FFFFFF</color>
+</resources>

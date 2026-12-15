@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MadoxsAgro" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/madox_emerald</item>
+        <item name="colorPrimaryDark">@color/madox_forest_dark</item>
+        <item name="colorSecondary">@color/madox_forest</item>
+        <item name="android:colorBackground">@color/madox_bg</item>
+        <item name="android:windowBackground">@color/madox_forest</item>
+        <item name="android:statusBarColor">@color/madox_forest</item>
+        <item name="android:navigationBarColor">@color/madox_forest_dark</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

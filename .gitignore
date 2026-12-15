@@ -57,3 +57,13 @@ Thumbs.db
 *.swp
 *.swo
 *~
+
+# 7. Android Build & Keystore Artifacts
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
