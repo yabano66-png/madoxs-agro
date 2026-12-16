@@ -287,16 +287,16 @@ export function renderLoginPage(): string {
 
     <div style="display: flex; align-items: center; text-align: center; margin: 1.25rem 0 1.5rem; color: var(--mx-text-muted); font-size: 0.8125rem;">
       <span style="flex: 1; border-bottom: 1px solid var(--mx-border);"></span>
-      <span style="padding: 0 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; font-size: 0.75rem;">or sign in with email</span>
+      <span style="padding: 0 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; font-size: 0.75rem;">or sign in with credentials</span>
       <span style="flex: 1; border-bottom: 1px solid var(--mx-border);"></span>
     </div>
 
     <form id="loginForm" onsubmit="handleLogin(event)">
       ${renderInput({
         id: 'email',
-        label: 'Email Address',
-        type: 'email',
-        placeholder: 'you@domain.com',
+        label: 'Email, Phone Number, or User ID',
+        type: 'text',
+        placeholder: 'you@domain.com, +23480..., or usr_...',
         required: true
       })}
 

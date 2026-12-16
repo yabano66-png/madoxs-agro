@@ -6,6 +6,9 @@ on:
       - master
       - main
     paths:
+      - 'src/**'
+      - 'assets/**'
+      - 'scripts/build-android-bundle.mjs'
       - 'android/**'
       - '.github/workflows/build-android-apk.yml'
   pull_request:
@@ -13,14 +16,12 @@ on:
       - master
       - main
     paths:
+      - 'src/**'
+      - 'assets/**'
+      - 'scripts/build-android-bundle.mjs'
       - 'android/**'
       - '.github/workflows/build-android-apk.yml'
   workflow_dispatch:
-    inputs:
-      server_url:
-        description: 'Optional MATIP server URL to pre-configure in the APK (e.g. https://your-domain.com)'
-        required: false
-        default: ''
 
 jobs:
   build-apk:
@@ -31,31 +32,55 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Build embedded MATIP Node.js bundle
+        run: |
+          node scripts/build-android-bundle.mjs
+          ls -lh android/app/src/main/assets/nodejs-project/
+          ls -lh android/app/src/main/assets/nodejs-project/assets/
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Set up Android SDK
+      - name: Set up Android SDK, NDK, and CMake
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0 ndk;26.1.10909125 cmake;3.22.1'
+
+      - name: Cache nodejs-mobile v18.20.4 Android binaries
+        id: cache-libnode
+        uses: actions/cache@v4
+        with:
+          path: android/app/libnode
+          key: nodejs-mobile-v18.20.4-android-v1
+
+      - name: Download and extract nodejs-mobile v18.20.4 Android binaries
+        if: steps.cache-libnode.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -L -o /tmp/nodejs-mobile-android.zip \
+            "https://github.com/nodejs-mobile/nodejs-mobile/releases/download/v18.20.4/nodejs-mobile-v18.20.4-android.zip"
+          mkdir -p android/app/libnode
+          unzip -q /tmp/nodejs-mobile-android.zip -d android/app/libnode
+          rm -f /tmp/nodejs-mobile-android.zip
+          ls -lh android/app/libnode/bin/arm64-v8a/libnode.so
+          ls -lh android/app/libnode/bin/armeabi-v7a/libnode.so
+          ls -lh android/app/libnode/bin/x86_64/libnode.so
 
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Build Debug APK
+      - name: Build Standalone Debug APK
         working-directory: android
-        run: |
-          SERVER_URL="${{ inputs.server_url }}"
-          if [ -n "$SERVER_URL" ]; then
-            gradle assembleDebug --no-daemon -PMADOX_SERVER_URL="$SERVER_URL"
-          else
-            gradle assembleDebug --no-daemon
-          fi
+        run: gradle assembleDebug --no-daemon
 
       - name: Rename and stage APK
         run: |

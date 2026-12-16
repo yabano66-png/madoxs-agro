@@ -130,4 +130,35 @@ describe('MATIP Authentication & Account Security (Section 6)', () => {
     const loginRes = authService.login('amina.yusuf@example.com', 'BrandNewPassword123!');
     assert.ok(loginRes.session.token);
   });
+
+  it('should support login using phone number (international or local format), userId, or partyId', async () => {
+    const repo = new MatipRepository();
+    const authService = new AuthService(repo);
+
+    const reg = await authService.register({
+      firstName: 'Musa',
+      lastName: 'Kano',
+      email: 'musa.kano@example.com',
+      phoneNumber: '+2348011223344',
+      password: 'SecurePassword123!',
+      confirmPassword: 'SecurePassword123!',
+      initialRole: 'FARMER',
+      termsAccepted: true
+    });
+    const otp = repo.getLatestOtpForUser(reg.user.userId);
+    assert.ok(otp);
+    authService.verifyOtp(reg.user.userId, otp.code);
+
+    const byIntlPhone = authService.login('+2348011223344', 'SecurePassword123!');
+    assert.strictEqual(byIntlPhone.user.userId, reg.user.userId);
+
+    const byLocalPhone = authService.login('08011223344', 'SecurePassword123!');
+    assert.strictEqual(byLocalPhone.user.userId, reg.user.userId);
+
+    const byUserId = authService.login(reg.user.userId, 'SecurePassword123!');
+    assert.strictEqual(byUserId.user.userId, reg.user.userId);
+
+    const byPartyId = authService.login(reg.party.partyId, 'SecurePassword123!');
+    assert.strictEqual(byPartyId.user.userId, reg.user.userId);
+  });
 });

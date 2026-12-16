@@ -67,3 +67,5 @@ android/local.properties
 *.aab
 *.keystore
 *.jks
+android/app/libnode/
+android/app/src/main/assets/nodejs-project/

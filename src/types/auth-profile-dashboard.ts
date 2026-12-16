@@ -314,6 +314,7 @@ export interface SessionToken {
 
 export interface LoginInput {
   email: string;
+  identifier?: string;
   password: string;
   rememberMe?: boolean;
   ipAddress?: string;

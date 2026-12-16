@@ -3,14 +3,6 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val configuredServerUrl: String = (project.findProperty("MADOX_SERVER_URL") as String?)
-    ?.trim()
-    ?.trimEnd('/')
-    ?: ""
-val escapedServerUrl: String = configuredServerUrl
-    .replace("\\", "\\\\")
-    .replace("\"", "\\\"")
-
 android {
     namespace = "com.madox.agro"
     compileSdk = 34
@@ -19,10 +11,18 @@ android {
         applicationId = "com.madox.agro"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
-        buildConfigField("String", "DEFAULT_SERVER_URL", "\"$escapedServerUrl\"")
+        externalNativeBuild {
+            cmake {
+                arguments += "-DANDROID_STL=c++_shared"
+            }
+        }
+
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
     }
 
     buildTypes {
@@ -34,8 +34,26 @@ android {
             )
         }
         debug {
-            applicationIdSuffix = ""
             isDebuggable = true
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+
+    sourceSets {
+        getByName("main") {
+            jniLibs.srcDirs("libnode/bin")
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
         }
     }
 

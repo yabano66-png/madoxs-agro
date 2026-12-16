@@ -1158,14 +1158,56 @@ export class AuthService {
   // ==========================================
   // 6.4 LOGIN WITH RATE LIMITING & LOCKOUT
   // ==========================================
+  private resolveUserByIdentifier(rawIdentifier: string): UserAccount | undefined {
+    const trimmed = rawIdentifier.trim();
+    if (!trimmed) return undefined;
+
+    // 1. Email lookup (case-insensitive)
+    const byEmail = this.repository.getUserByEmail(trimmed.toLowerCase());
+    if (byEmail) return byEmail;
+
+    // 2. Phone number lookup (normalized + Nigerian local/international variants)
+    const normalizedPhone = trimmed.replace(/[\s\-\(\)]/g, '');
+    const phoneCandidates = new Set<string>([trimmed, normalizedPhone]);
+    if (/^0\d{10}$/.test(normalizedPhone)) {
+      phoneCandidates.add(`+234${normalizedPhone.slice(1)}`);
+      phoneCandidates.add(`234${normalizedPhone.slice(1)}`);
+    } else if (/^234\d{10}$/.test(normalizedPhone)) {
+      phoneCandidates.add(`+${normalizedPhone}`);
+      phoneCandidates.add(`0${normalizedPhone.slice(3)}`);
+    } else if (/^\+234\d{10}$/.test(normalizedPhone)) {
+      phoneCandidates.add(normalizedPhone.slice(1));
+      phoneCandidates.add(`0${normalizedPhone.slice(4)}`);
+    } else if (/^\d{10,15}$/.test(normalizedPhone)) {
+      phoneCandidates.add(`+${normalizedPhone}`);
+    }
+    for (const candidate of phoneCandidates) {
+      const byPhone = this.repository.getUserByPhone(candidate);
+      if (byPhone) return byPhone;
+    }
+
+    // 3. Unique userId or partyId lookup
+    const byUserId = this.repository.getUser(trimmed);
+    if (byUserId) return byUserId;
+
+    const byPartyId = this.repository.getUserByPartyId(trimmed);
+    if (byPartyId) return byPartyId;
+
+    const lower = trimmed.toLowerCase();
+    return this.repository.getAllUsers().find(
+      u => u.userId.toLowerCase() === lower || u.partyId.toLowerCase() === lower
+    );
+  }
+
   public login(
     inputOrEmail: string | (LoginInput & { returnUrl?: string }),
     rawPassword?: string,
     options?: { rememberMe?: boolean; ipAddress?: string; userAgent?: string; returnUrl?: string }
   ): { user: UserAccount; session: SessionToken; token: string; redirectUrl: string } {
-    const email = typeof inputOrEmail === 'string'
-      ? inputOrEmail.trim().toLowerCase()
-      : inputOrEmail.email.trim().toLowerCase();
+    const rawIdentifier = (typeof inputOrEmail === 'string'
+      ? inputOrEmail
+      : (inputOrEmail.identifier || inputOrEmail.email || '')).trim();
+    const email = rawIdentifier.toLowerCase();
     const password = typeof inputOrEmail === 'string'
       ? (rawPassword || '')
       : inputOrEmail.password;
@@ -1189,7 +1231,7 @@ export class AuthService {
     this.inFlightLogins.add(lockKey);
 
     try {
-      const user = this.repository.getUserByEmail(email);
+      const user = this.resolveUserByIdentifier(rawIdentifier);
       if (!user) {
         // Timing attack countermeasure: dummy hash comparison
         AuthService.verifyPassword(password, '0'.repeat(128), '0'.repeat(32));

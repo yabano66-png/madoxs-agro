@@ -267,15 +267,21 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
       }
     };
 
+    const isSecureRequest = () => {
+      const hostHeader = String(req.headers.host || '').toLowerCase();
+      if (hostHeader.startsWith('127.0.0.1') || hostHeader.startsWith('localhost')) {
+        return false;
+      }
+      return (process.env.NODE_ENV === 'production') || req.headers['x-forwarded-proto'] === 'https';
+    };
+
     const setSessionCookie = (token: string, maxAgeSeconds: number = 7 * 24 * 3600, sameSite: 'Strict' | 'Lax' = 'Strict') => {
-      const isSecure = (process.env.NODE_ENV === 'production') || req.headers['x-forwarded-proto'] === 'https';
-      const secureFlag = isSecure ? '; Secure' : '';
+      const secureFlag = isSecureRequest() ? '; Secure' : '';
       appendCookieHeader(`matip_session=${token}; Path=/; HttpOnly; SameSite=${sameSite}; Max-Age=${maxAgeSeconds}${secureFlag}`);
     };
 
     const clearSessionCookie = () => {
-      const isSecure = (process.env.NODE_ENV === 'production') || req.headers['x-forwarded-proto'] === 'https';
-      const secureFlag = isSecure ? '; Secure' : '';
+      const secureFlag = isSecureRequest() ? '; Secure' : '';
       appendCookieHeader(`matip_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secureFlag}`);
       appendCookieHeader(`matip_token=; Path=/; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secureFlag}`);
     };
@@ -1883,7 +1889,8 @@ self.addEventListener('fetch', (event) => {
         const clientIp = (req.socket?.remoteAddress || req.headers['x-forwarded-for'] as string) || '127.0.0.1';
         const userAgent = req.headers['user-agent'] || 'Unknown';
         const result = await authService.login({
-          email: body.email,
+          email: body.email || body.identifier || '',
+          identifier: body.identifier || body.email || '',
           password: body.password,
           rememberMe: !!body.rememberMe,
           returnUrl: body.returnUrl,

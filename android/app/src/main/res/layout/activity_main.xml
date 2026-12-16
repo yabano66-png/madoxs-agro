@@ -27,148 +27,7 @@
         android:progressTint="@color/madox_emerald"
         android:visibility="gone" />
 
-    <!-- Server Connection / Offline Error Overlay -->
-    <ScrollView
-        android:id="@+id/setupOverlay"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@color/madox_bg"
-        android:fillViewport="true"
-        android:visibility="gone">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:padding="24dp">
-
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                app:cardBackgroundColor="@color/madox_surface"
-                app:cardCornerRadius="16dp"
-                app:cardElevation="3dp"
-                app:strokeColor="@color/madox_border"
-                app:strokeWidth="1dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="24dp">
-
-                    <ImageView
-                        android:layout_width="64dp"
-                        android:layout_height="64dp"
-                        android:layout_gravity="center_horizontal"
-                        android:contentDescription="@string/app_name"
-                        android:src="@drawable/madox_logo" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:gravity="center"
-                        android:text="@string/app_name"
-                        android:textColor="@color/madox_forest"
-                        android:textSize="22sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:gravity="center"
-                        android:text="@string/app_tagline"
-                        android:textColor="@color/madox_text_secondary"
-                        android:textSize="13sp" />
-
-                    <TextView
-                        android:id="@+id/errorBanner"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
-                        android:background="@color/madox_danger_bg"
-                        android:padding="12dp"
-                        android:textColor="@color/madox_danger"
-                        android:textSize="13sp"
-                        android:visibility="gone" />
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="20dp"
-                        android:hint="MATIP Website / Server URL"
-                        app:boxBackgroundMode="outline"
-                        app:boxCornerRadiusBottomEnd="10dp"
-                        app:boxCornerRadiusBottomStart="10dp"
-                        app:boxCornerRadiusTopEnd="10dp"
-                        app:boxCornerRadiusTopStart="10dp"
-                        app:boxStrokeColor="@color/madox_emerald">
-
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/serverUrlInput"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:imeOptions="actionGo"
-                            android:inputType="textUri"
-                            android:maxLines="1"
-                            android:textColor="@color/madox_text"
-                            android:textSize="14sp" />
-                    </com.google.android.material.textfield.TextInputLayout>
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:text="Enter your live website URL (https://...) to connect over Mobile Data or Wi-Fi.\n\nIf testing against a local computer on the same Wi-Fi, tap Auto-Detect below or enter your computer's actual Wi-Fi IPv4 address with port 3000.\n\nTip: Long-press the Madoxs Agro app icon anytime to change Server URL."
-                        android:textColor="@color/madox_text_secondary"
-                        android:textSize="12sp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/connectButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="50dp"
-                        android:layout_marginTop="20dp"
-                        android:backgroundTint="@color/madox_emerald"
-                        android:text="Connect &amp; Open App"
-                        android:textAllCaps="false"
-                        android:textColor="@color/white"
-                        android:textSize="15sp"
-                        android:textStyle="bold"
-                        app:cornerRadius="10dp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/scanWifiButton"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="46dp"
-                        android:layout_marginTop="10dp"
-                        android:text="Auto-Detect Local Server (Wi-Fi)"
-                        android:textAllCaps="false"
-                        android:textColor="@color/madox_forest"
-                        app:cornerRadius="10dp"
-                        app:strokeColor="@color/madox_emerald" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/retryButton"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="46dp"
-                        android:layout_marginTop="8dp"
-                        android:text="Retry Connection"
-                        android:textAllCaps="false"
-                        android:textColor="@color/madox_forest"
-                        android:visibility="gone"
-                        app:cornerRadius="10dp"
-                        app:strokeColor="@color/madox_border" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-        </LinearLayout>
-    </ScrollView>
-
-    <!-- Branded Splash Overlay -->
+    <!-- Branded Splash Overlay shown while embedded MATIP engine boots -->
     <LinearLayout
         android:id="@+id/splashOverlay"
         android:layout_width="match_parent"
@@ -176,8 +35,7 @@
         android:background="@color/madox_forest"
         android:gravity="center"
         android:orientation="vertical"
-        android:padding="32dp"
-        android:visibility="gone">
+        android:padding="32dp">
 
         <com.google.android.material.card.MaterialCardView
             android:layout_width="96dp"
@@ -224,23 +82,10 @@
             android:id="@+id/splashStatusText"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:gravity="center"
-            android:text="Connecting to Madoxs Agro..."
-            android:textColor="#D0E3DC"
-            android:textSize="13sp" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/cancelConnectButton"
-            style="@style/Widget.Material3.Button.OutlinedButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="Change Server URL"
-            android:textAllCaps="false"
-            android:textColor="@color/white"
-            app:cornerRadius="10dp"
-            app:strokeColor="#66FFFFFF" />
+            android:layout_marginTop="12dp"
+            android:text="Starting Madox Platform..."
+            android:textColor="@color/madox_surface_muted"
+            android:textSize="12sp" />
     </LinearLayout>
 
 </FrameLayout>
