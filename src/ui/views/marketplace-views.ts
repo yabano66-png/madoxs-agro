@@ -34,15 +34,188 @@ export function renderMarketplaceView(data: any, userContext: any): string {
   if (filters.sortBy && filters.sortBy !== 'newest') activeFilterCount++;
 
   const content = `
-    <div style="display: flex; flex-direction: column; gap: 1.5rem;">
-      <header style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+    <style>
+      .mp-listing-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+        gap: 1.1rem;
+      }
+      .mp-listing-card {
+        min-width: 0;
+        border: 1px solid var(--mx-border);
+        border-radius: var(--mx-radius-md);
+        background: var(--mx-surface);
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        box-shadow: var(--mx-shadow-sm);
+      }
+      .mp-filter-dropdown-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+        gap: 0.75rem;
+        align-items: end;
+      }
+      @media (max-width: 640px) {
+        .mp-page-wrap {
+          gap: 0.65rem !important;
+        }
+        .mp-page-header {
+          gap: 0.5rem !important;
+        }
+        .mp-header-title {
+          font-size: 1.2rem !important;
+        }
+        .mp-header-desc {
+          font-size: 0.76rem !important;
+          line-height: 1.25 !important;
+        }
+        #mp-top-toolbar {
+          padding: 0.65rem 0.75rem !important;
+        }
+        .mp-search-wrap {
+          min-width: 0 !important;
+          flex: 1 1 140px !important;
+        }
+        #mp-search {
+          min-height: 38px !important;
+          height: 38px !important;
+          font-size: 14px !important;
+        }
+        #mp-search-btn,
+        #mp-filter-toggle-btn {
+          min-height: 38px !important;
+          height: 38px !important;
+          padding: 0.35rem 0.65rem !important;
+          font-size: 0.8rem !important;
+        }
+        .mp-filter-dropdown-grid {
+          grid-template-columns: 1fr 1fr !important;
+          gap: 0.5rem !important;
+        }
+        .mp-listing-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+          gap: 0.5rem !important;
+        }
+        .mp-card-media {
+          height: 74px !important;
+        }
+        .mp-card-media-icon {
+          width: 24px !important;
+          height: 24px !important;
+        }
+        .mp-card-media-label {
+          font-size: 0.62rem !important;
+          margin-top: 0.15rem !important;
+        }
+        .mp-card-badge-wrap {
+          top: 0.3rem !important;
+          right: 0.3rem !important;
+        }
+        .mp-card-badge-wrap .mx-badge {
+          font-size: 0.58rem !important;
+          padding: 0.1rem 0.35rem !important;
+        }
+        .mp-card-body {
+          padding: 0.45rem !important;
+          gap: 0.2rem !important;
+        }
+        .mp-card-title {
+          font-size: 0.82rem !important;
+          line-height: 1.15 !important;
+          display: -webkit-box;
+          -webkit-line-clamp: 1;
+          -webkit-box-orient: vertical;
+          overflow: hidden;
+        }
+        .mp-card-sub {
+          font-size: 0.64rem !important;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          display: block;
+        }
+        .mp-card-supplier {
+          font-size: 0.68rem !important;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .mp-card-stats {
+          padding: 0.3rem 0.4rem !important;
+          gap: 0.12rem !important;
+          font-size: 0.68rem !important;
+          margin-top: 0.1rem !important;
+        }
+        .mp-card-price {
+          font-size: 0.74rem !important;
+        }
+        .mp-card-actions {
+          padding: 0.4rem !important;
+          gap: 0.3rem !important;
+        }
+        .mp-qty-row {
+          gap: 0.25rem !important;
+        }
+        .mp-qty-label {
+          font-size: 0.66rem !important;
+          white-space: nowrap;
+        }
+        .mp-listing-card .mp-qty-input {
+          min-width: 0 !important;
+          width: 40px !important;
+          min-height: 28px !important;
+          height: 28px !important;
+          padding: 0.15rem 0.25rem !important;
+          font-size: 13px !important;
+        }
+        .mp-listing-card .mp-details-btn {
+          min-height: 28px !important;
+          height: 28px !important;
+          padding: 0.15rem 0.35rem !important;
+          font-size: 0.66rem !important;
+          gap: 0.2rem !important;
+          white-space: nowrap;
+        }
+        .mp-buy-row {
+          gap: 0.3rem !important;
+        }
+        .mp-listing-card .mp-action-btn {
+          min-height: 30px !important;
+          height: 30px !important;
+          padding: 0.2rem 0.25rem !important;
+          font-size: 0.66rem !important;
+          gap: 0.2rem !important;
+          white-space: nowrap;
+          overflow: hidden;
+        }
+        .mp-listing-card .mp-action-btn svg,
+        .mp-listing-card .mp-details-btn svg {
+          width: 11px !important;
+          height: 11px !important;
+          flex-shrink: 0;
+        }
+      }
+      @media (max-width: 440px) {
+        .mp-listing-card .mp-action-btn svg {
+          display: none !important;
+        }
+        .mp-listing-card .mp-action-btn {
+          font-size: 0.63rem !important;
+          padding: 0.2rem 0.2rem !important;
+        }
+      }
+    </style>
+
+    <div class="mp-page-wrap" style="display: flex; flex-direction: column; gap: 1.25rem;">
+      <header class="mp-page-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.85rem;">
         <div>
-          <h2 style="margin: 0; font-size: 1.75rem; font-weight: 800; color: var(--mx-text-heading);">Commodity Marketplace</h2>
-          <p style="margin: 0.25rem 0 0 0; color: var(--mx-text-muted);">
+          <h2 class="mp-header-title" style="margin: 0; font-size: 1.65rem; font-weight: 800; color: var(--mx-text-heading);">Commodity Marketplace</h2>
+          <p class="mp-header-desc" style="margin: 0.2rem 0 0 0; color: var(--mx-text-muted);">
             Discover verified agricultural commodities, agro-inputs, and manage multi-vendor procurement.
           </p>
         </div>
-        <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
+        <div style="display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap;">
           ${isVendorContext ? `
             <a href="/vendor-workspace?tab=inputs" class="mx-btn mx-btn-secondary" style="display: inline-flex; align-items: center; gap: 0.5rem; text-decoration: none; font-weight: 600;">
               ${renderIcon('package', { size: 16 })}
@@ -63,62 +236,79 @@ export function renderMarketplaceView(data: any, userContext: any): string {
 
       <div id="mp-status-banner" role="status" aria-live="polite" style="display: none; padding: 0.875rem 1rem; border-radius: var(--mx-radius-md); font-weight: 500;"></div>
 
-      <!-- Prominent Horizontal Search & Filter Top Toolbar (Module 4) -->
-      <div id="mp-top-toolbar" style="background: var(--mx-surface); border: 1px solid var(--mx-border); border-radius: 12px; padding: 1.25rem 1.5rem; box-shadow: var(--mx-shadow-sm);">
-        <form id="marketplace-filter-form" method="GET" action="/marketplace" style="display: flex; flex-direction: column; gap: 0.85rem;">
-          <!-- Top Row: Full-width search bar and action buttons -->
-          <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
-            <div style="flex: 1; min-width: 280px; position: relative;">
-              <span style="position: absolute; left: 0.85rem; top: 50%; transform: translateY(-50%); color: var(--mx-text-muted); display: inline-flex; pointer-events: none;">
+      <!-- Search Bar + Dropdown Filter Toolbar (Module 4) -->
+      <div id="mp-top-toolbar" style="position: relative; background: var(--mx-surface); border: 1px solid var(--mx-border); border-radius: 12px; padding: 0.9rem 1.15rem; box-shadow: var(--mx-shadow-sm);">
+        <form id="marketplace-filter-form" method="GET" action="/marketplace" style="margin: 0;">
+          <!-- Top Row: Search Bar + Filter Dropdown Toggle -->
+          <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+            <div class="mp-search-wrap" style="flex: 1; min-width: 200px; position: relative;">
+              <span style="position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%); color: var(--mx-text-muted); display: inline-flex; pointer-events: none;">
                 ${renderIcon('search', { size: 16 })}
               </span>
-              <input id="mp-search" name="searchQuery" type="text" class="mx-input" style="width: 100%; padding-left: 2.35rem;" placeholder="Search commodity, variety, or supplier name..." value="${escapeHtml(filters.searchQuery || '')}" />
+              <input id="mp-search" name="searchQuery" type="text" class="mx-input" style="width: 100%; padding-left: 2.25rem;" placeholder="Search commodity, variety, or supplier..." value="${escapeHtml(filters.searchQuery || '')}" />
             </div>
-            <button type="submit" class="mx-btn mx-btn-primary" style="display: inline-flex; align-items: center; gap: 0.45rem; font-weight: 700; padding: 0.6rem 1.25rem;">
-              ${renderIcon('filter', { size: 15 })}
-              <span>Apply Filters</span>
+            <button id="mp-search-btn" type="submit" class="mx-btn mx-btn-primary" style="display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 700; padding: 0.55rem 0.95rem;">
+              ${renderIcon('search', { size: 15 })}
+              <span>Search</span>
             </button>
-            <a href="/marketplace" class="mx-btn mx-btn-secondary" style="text-decoration: none; display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.6rem 1rem;">
-              ${renderIcon('refresh', { size: 15 })}
-              <span>Clear Filters</span>
-            </a>
+            <button id="mp-filter-toggle-btn" type="button" class="mx-btn mx-btn-secondary" onclick="toggleMpFilters(event)" aria-expanded="false" aria-controls="mp-filter-dropdown" style="display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 600; padding: 0.55rem 0.95rem; position: relative;">
+              ${renderIcon('filter', { size: 15 })}
+              <span>Filters${activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+              <span id="mp-filter-caret" style="font-size: 0.7rem; opacity: 0.75;">&#9662;</span>
+            </button>
           </div>
 
-          <!-- Bottom Row: Category, Price Range, Min Stock, Sort By (Location / State completely removed) -->
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.75rem; align-items: end;">
-            <div>
-              <label for="mp-commodity" style="display: block; font-weight: 600; font-size: 0.8rem; color: var(--mx-text-secondary); margin-bottom: 0.25rem;">Commodity Category</label>
-              <select id="mp-commodity" name="commodityCode" class="mx-input" style="width: 100%;">
-                <option value="">All Commodities</option>
-                ${commodityOptions}
-              </select>
+          <!-- Closed-by-default Collapsible Filter Dropdown Panel -->
+          <div id="mp-filter-dropdown" style="display: none; position: absolute; top: calc(100% + 0.45rem); left: 0; right: 0; width: 100%; box-sizing: border-box; z-index: 45; background: var(--mx-surface); border: 1px solid var(--mx-border); border-radius: 12px; padding: 1rem; box-shadow: 0 16px 36px rgba(15, 23, 42, 0.16);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--mx-border);">
+              <strong style="font-size: 0.85rem; color: var(--mx-text-heading);">Filter Marketplace Listings</strong>
+              <button type="button" onclick="closeMpFilters()" aria-label="Close filters" style="background: transparent; border: none; color: var(--mx-text-muted); cursor: pointer; font-size: 1.1rem; line-height: 1; padding: 0.2rem 0.4rem;">&times;</button>
             </div>
+            <div class="mp-filter-dropdown-grid">
+              <div>
+                <label for="mp-commodity" style="display: block; font-weight: 600; font-size: 0.78rem; color: var(--mx-text-secondary); margin-bottom: 0.25rem;">Commodity Category</label>
+                <select id="mp-commodity" name="commodityCode" class="mx-input" style="width: 100%;">
+                  <option value="">All Commodities</option>
+                  ${commodityOptions}
+                </select>
+              </div>
 
-            <div>
-              <label for="mp-min-price" style="display: block; font-weight: 600; font-size: 0.8rem; color: var(--mx-text-secondary); margin-bottom: 0.25rem;">Min Price (₦)</label>
-              <input id="mp-min-price" name="minPrice" type="number" min="0" step="1000" class="mx-input" style="width: 100%;" placeholder="0" value="${filters.minPrice !== undefined ? filters.minPrice : ''}" />
+              <div>
+                <label for="mp-min-price" style="display: block; font-weight: 600; font-size: 0.78rem; color: var(--mx-text-secondary); margin-bottom: 0.25rem;">Min Price (₦)</label>
+                <input id="mp-min-price" name="minPrice" type="number" min="0" step="1000" class="mx-input" style="width: 100%;" placeholder="0" value="${filters.minPrice !== undefined ? filters.minPrice : ''}" />
+              </div>
+
+              <div>
+                <label for="mp-max-price" style="display: block; font-weight: 600; font-size: 0.78rem; color: var(--mx-text-secondary); margin-bottom: 0.25rem;">Max Price (₦)</label>
+                <input id="mp-max-price" name="maxPrice" type="number" min="0" step="1000" class="mx-input" style="width: 100%;" placeholder="e.g. 500000" value="${filters.maxPrice !== undefined ? filters.maxPrice : ''}" />
+              </div>
+
+              <div>
+                <label for="mp-min-stock" style="display: block; font-weight: 600; font-size: 0.78rem; color: var(--mx-text-secondary); margin-bottom: 0.25rem;">Min Available Stock (MT)</label>
+                <input id="mp-min-stock" name="minStock" type="number" min="0" step="1" class="mx-input" style="width: 100%;" placeholder="e.g. 10" value="${filters.minStock !== undefined ? filters.minStock : ''}" />
+              </div>
+
+              <div style="grid-column: 1 / -1;">
+                <label for="mp-sort" style="display: block; font-weight: 600; font-size: 0.78rem; color: var(--mx-text-secondary); margin-bottom: 0.25rem;">Sort By</label>
+                <select id="mp-sort" name="sortBy" class="mx-input" style="width: 100%;">
+                  <option value="newest" ${(!filters.sortBy || filters.sortBy === 'newest') ? 'selected' : ''}>Newest</option>
+                  <option value="oldest" ${filters.sortBy === 'oldest' ? 'selected' : ''}>Oldest</option>
+                  <option value="price_asc" ${filters.sortBy === 'price_asc' ? 'selected' : ''}>Price: Low to High</option>
+                  <option value="price_desc" ${filters.sortBy === 'price_desc' ? 'selected' : ''}>Price: High to Low</option>
+                  <option value="name_asc" ${filters.sortBy === 'name_asc' ? 'selected' : ''}>Name: A to Z</option>
+                  <option value="qty_desc" ${filters.sortBy === 'qty_desc' ? 'selected' : ''}>Available Volume: High to Low</option>
+                </select>
+              </div>
             </div>
-
-            <div>
-              <label for="mp-max-price" style="display: block; font-weight: 600; font-size: 0.8rem; color: var(--mx-text-secondary); margin-bottom: 0.25rem;">Max Price (₦)</label>
-              <input id="mp-max-price" name="maxPrice" type="number" min="0" step="1000" class="mx-input" style="width: 100%;" placeholder="e.g. 500000" value="${filters.maxPrice !== undefined ? filters.maxPrice : ''}" />
-            </div>
-
-            <div>
-              <label for="mp-min-stock" style="display: block; font-weight: 600; font-size: 0.8rem; color: var(--mx-text-secondary); margin-bottom: 0.25rem;">Min Available Stock (MT)</label>
-              <input id="mp-min-stock" name="minStock" type="number" min="0" step="1" class="mx-input" style="width: 100%;" placeholder="e.g. 10" value="${filters.minStock !== undefined ? filters.minStock : ''}" />
-            </div>
-
-            <div>
-              <label for="mp-sort" style="display: block; font-weight: 600; font-size: 0.8rem; color: var(--mx-text-secondary); margin-bottom: 0.25rem;">Sort By</label>
-              <select id="mp-sort" name="sortBy" class="mx-input" style="width: 100%;">
-                <option value="newest" ${(!filters.sortBy || filters.sortBy === 'newest') ? 'selected' : ''}>Newest</option>
-                <option value="oldest" ${filters.sortBy === 'oldest' ? 'selected' : ''}>Oldest</option>
-                <option value="price_asc" ${filters.sortBy === 'price_asc' ? 'selected' : ''}>Price: Low to High</option>
-                <option value="price_desc" ${filters.sortBy === 'price_desc' ? 'selected' : ''}>Price: High to Low</option>
-                <option value="name_asc" ${filters.sortBy === 'name_asc' ? 'selected' : ''}>Name: A to Z</option>
-                <option value="qty_desc" ${filters.sortBy === 'qty_desc' ? 'selected' : ''}>Available Volume: High to Low</option>
-              </select>
+            <div style="display: flex; gap: 0.6rem; justify-content: flex-end; margin-top: 0.9rem; padding-top: 0.75rem; border-top: 1px solid var(--mx-border); flex-wrap: wrap;">
+              <a href="/marketplace" class="mx-btn mx-btn-secondary" style="text-decoration: none; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.5rem 0.95rem;">
+                ${renderIcon('refresh', { size: 14 })}
+                <span>Clear Filters</span>
+              </a>
+              <button type="submit" class="mx-btn mx-btn-primary" style="display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 700; padding: 0.5rem 1.15rem;">
+                ${renderIcon('filter', { size: 14 })}
+                <span>Apply Filters</span>
+              </button>
             </div>
           </div>
         </form>
@@ -151,7 +341,7 @@ export function renderMarketplaceView(data: any, userContext: any): string {
           </div>
         </div>
       ` : `
-        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 1.25rem;">
+        <div class="mp-listing-grid">
           ${listings.map((l: any) => {
             const minQty = l.minOrderQuantityMt || 1;
             const unit = l.unit || 'MT';
@@ -159,59 +349,59 @@ export function renderMarketplaceView(data: any, userContext: any): string {
             const supplierName = l.vendorName || l.sellerPartyId;
             const photoUrl = l.photoUrl || l.commodityPhotoUrl;
             return `
-            <div class="mp-listing-card" data-listing-id="${l.listingId}" style="border: 1px solid var(--mx-border); border-radius: var(--mx-radius-md); background: var(--mx-surface); overflow: hidden; display: flex; flex-direction: column; box-shadow: var(--mx-shadow-sm);">
+            <div class="mp-listing-card" data-listing-id="${l.listingId}">
               
               <!-- Dedicated Commodity Picture Upload Display (Module 5) -->
               ${photoUrl ? `
-                <div style="width: 100%; height: 165px; overflow: hidden; background: var(--mx-surface-muted); position: relative;">
+                <div class="mp-card-media" style="width: 100%; height: 145px; overflow: hidden; background: var(--mx-surface-muted); position: relative;">
                   <img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(l.commodityName || l.commodityCode)}" style="width: 100%; height: 100%; object-fit: cover;" />
-                  <div style="position: absolute; top: 0.65rem; right: 0.65rem;">
+                  <div class="mp-card-badge-wrap" style="position: absolute; top: 0.55rem; right: 0.55rem;">
                     ${renderBadge({ label: quality, tone: 'success' })}
                   </div>
                 </div>
               ` : `
-                <div style="width: 100%; height: 145px; background: var(--mx-surface-muted); display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--mx-brand-primary); position: relative; border-bottom: 1px solid var(--mx-border);">
-                  <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <div class="mp-card-media" style="width: 100%; height: 125px; background: var(--mx-surface-muted); display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--mx-brand-primary); position: relative; border-bottom: 1px solid var(--mx-border);">
+                  <svg class="mp-card-media-icon" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/>
                     <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>
                   </svg>
-                  <span style="font-size: 0.75rem; color: var(--mx-text-muted); font-weight: 600; margin-top: 0.35rem;">Verified Commodity Lot</span>
-                  <div style="position: absolute; top: 0.65rem; right: 0.65rem;">
+                  <span class="mp-card-media-label" style="font-size: 0.72rem; color: var(--mx-text-muted); font-weight: 600; margin-top: 0.25rem;">Verified Lot</span>
+                  <div class="mp-card-badge-wrap" style="position: absolute; top: 0.55rem; right: 0.55rem;">
                     ${renderBadge({ label: quality, tone: 'success' })}
                   </div>
                 </div>
               `}
 
-              <div style="padding: 1.15rem; flex-grow: 1; display: flex; flex-direction: column; gap: 0.45rem;">
+              <div class="mp-card-body" style="padding: 0.9rem; flex-grow: 1; display: flex; flex-direction: column; gap: 0.35rem;">
                 <div>
-                  <h3 style="margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--mx-text-heading);">${escapeHtml(l.commodityName || l.commodityCode)}</h3>
-                  <span style="font-size: 0.78rem; color: var(--mx-text-muted); font-family: var(--mx-font-mono);">${l.commodityCode} &bull; ${l.listingType || 'COMMODITY'}</span>
+                  <h3 class="mp-card-title" style="margin: 0; font-size: 1.05rem; font-weight: 700; color: var(--mx-text-heading);">${escapeHtml(l.commodityName || l.commodityCode)}</h3>
+                  <span class="mp-card-sub" style="font-size: 0.74rem; color: var(--mx-text-muted); font-family: var(--mx-font-mono);">${l.commodityCode} &bull; ${l.listingType || 'COMMODITY'}</span>
                 </div>
-                <div style="color: var(--mx-text-secondary); font-size: 0.85rem;">
-                  Supplier: <strong>${escapeHtml(supplierName)}</strong>
+                <div class="mp-card-supplier" style="color: var(--mx-text-secondary); font-size: 0.82rem;">
+                  By: <strong>${escapeHtml(supplierName)}</strong>
                 </div>
 
-                <div style="display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.85rem; background: var(--mx-surface-muted); padding: 0.75rem; border-radius: var(--mx-radius-sm); margin-top: 0.25rem;">
-                  <div style="display: flex; justify-content: space-between;">
-                    <span style="color: var(--mx-text-muted);">Available Stock:</span>
+                <div class="mp-card-stats" style="display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.82rem; background: var(--mx-surface-muted); padding: 0.55rem 0.65rem; border-radius: var(--mx-radius-sm); margin-top: 0.15rem;">
+                  <div style="display: flex; justify-content: space-between; gap: 0.25rem;">
+                    <span style="color: var(--mx-text-muted);">Stock:</span>
                     <span style="font-weight: 700; font-family: var(--mx-font-mono);">${l.availableQuantityMt} ${unit}</span>
                   </div>
-                  <div style="display: flex; justify-content: space-between;">
-                    <span style="color: var(--mx-text-muted);">Min. Order:</span>
+                  <div style="display: flex; justify-content: space-between; gap: 0.25rem;">
+                    <span style="color: var(--mx-text-muted);">Min:</span>
                     <span style="font-weight: 500; font-family: var(--mx-font-mono);">${minQty} ${unit}</span>
                   </div>
-                  <div style="display: flex; justify-content: space-between; border-top: 1px solid var(--mx-border); padding-top: 0.3rem; margin-top: 0.15rem;">
-                    <span style="color: var(--mx-text-muted);">Unit Price:</span>
-                    <span style="font-weight: 800; color: var(--mx-brand-primary); font-family: var(--mx-font-mono);">${l.currency || '₦'}${Number(l.unitPrice).toLocaleString()} / ${unit}</span>
+                  <div style="display: flex; justify-content: space-between; gap: 0.25rem; border-top: 1px solid var(--mx-border); padding-top: 0.25rem; margin-top: 0.1rem;">
+                    <span style="color: var(--mx-text-muted);">Price:</span>
+                    <span class="mp-card-price" style="font-weight: 800; color: var(--mx-brand-primary); font-family: var(--mx-font-mono);">${l.currency || '₦'}${Number(l.unitPrice).toLocaleString()}/${unit}</span>
                   </div>
                 </div>
               </div>
 
-              <div style="padding: 0.9rem; border-top: 1px solid var(--mx-border); background: var(--mx-surface-muted); display: flex; flex-direction: column; gap: 0.5rem;">
-                <div style="display: flex; align-items: center; gap: 0.5rem;">
-                  <label for="qty-${l.listingId}" style="font-size: 0.8rem; font-weight: 600; color: var(--mx-text-muted);">Qty (${unit}):</label>
-                  <input id="qty-${l.listingId}" type="number" class="mx-input" min="${minQty}" max="${l.availableQuantityMt}" step="0.5" value="${Math.min(minQty, l.availableQuantityMt)}" style="flex: 1; padding: 0.35rem 0.5rem;" />
-                  <button type="button" class="mx-btn mx-btn-secondary" style="padding: 0.35rem 0.6rem; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 0.35rem;" onclick='openListingDetailsModal(${JSON.stringify({
+              <div class="mp-card-actions" style="padding: 0.7rem; border-top: 1px solid var(--mx-border); background: var(--mx-surface-muted); display: flex; flex-direction: column; gap: 0.45rem;">
+                <div class="mp-qty-row" style="display: flex; align-items: center; gap: 0.4rem;">
+                  <label for="qty-${l.listingId}" class="mp-qty-label" style="font-size: 0.78rem; font-weight: 600; color: var(--mx-text-muted);">Qty:</label>
+                  <input id="qty-${l.listingId}" type="number" class="mx-input mp-qty-input" min="${minQty}" max="${l.availableQuantityMt}" step="0.5" value="${Math.min(minQty, l.availableQuantityMt)}" style="flex: 1; min-width: 0; padding: 0.3rem 0.4rem;" />
+                  <button type="button" class="mx-btn mx-btn-secondary mp-details-btn" style="padding: 0.3rem 0.55rem; font-size: 0.78rem; display: inline-flex; align-items: center; gap: 0.3rem;" onclick='openListingDetailsModal(${JSON.stringify({
                     listingId: l.listingId,
                     commodityCode: l.commodityCode,
                     commodityName: l.commodityName || l.commodityCode,
@@ -225,17 +415,17 @@ export function renderMarketplaceView(data: any, userContext: any): string {
                     photoUrl: photoUrl || undefined,
                     lotId: l.lotId || "Direct Supply"
                   })})'>
-                    ${renderIcon('eye', { size: 14 })}
+                    ${renderIcon('eye', { size: 13 })}
                     <span>Details</span>
                   </button>
                 </div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
-                  <button type="button" class="mx-btn mx-btn-secondary" onclick="handleAddToCart('${l.listingId}', ${minQty}, ${l.availableQuantityMt}, this)" style="display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; font-weight: 600;">
-                    ${renderIcon('shopping-cart', { size: 15 })}
+                <div class="mp-buy-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem;">
+                  <button type="button" class="mx-btn mx-btn-secondary mp-action-btn" onclick="handleAddToCart('${l.listingId}', ${minQty}, ${l.availableQuantityMt}, this)" style="display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem; font-weight: 600;">
+                    ${renderIcon('shopping-cart', { size: 14 })}
                     <span>Add to Cart</span>
                   </button>
-                  <button type="button" class="mx-btn mx-btn-primary" onclick="handleDirectBuy('${l.listingId}', ${minQty}, ${l.availableQuantityMt}, this)" style="display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; font-weight: 700;">
-                    ${renderIcon('zap', { size: 15 })}
+                  <button type="button" class="mx-btn mx-btn-primary mp-action-btn" onclick="handleDirectBuy('${l.listingId}', ${minQty}, ${l.availableQuantityMt}, this)" style="display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem; font-weight: 700;">
+                    ${renderIcon('zap', { size: 14 })}
                     <span>Buy Now</span>
                   </button>
                 </div>
@@ -641,6 +831,38 @@ export function renderMarketplaceView(data: any, userContext: any): string {
           showMpBanner(err.message || 'Failed to remove item from cart.', true);
         }
       }
+
+      function toggleMpFilters(e) {
+        if (e) e.stopPropagation();
+        var panel = document.getElementById('mp-filter-dropdown');
+        var btn = document.getElementById('mp-filter-toggle-btn');
+        if (!panel) return;
+        var isOpen = panel.style.display === 'block';
+        panel.style.display = isOpen ? 'none' : 'block';
+        if (btn) btn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+      }
+
+      function closeMpFilters() {
+        var panel = document.getElementById('mp-filter-dropdown');
+        var btn = document.getElementById('mp-filter-toggle-btn');
+        if (panel) panel.style.display = 'none';
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+      }
+
+      document.addEventListener('click', function(e) {
+        var panel = document.getElementById('mp-filter-dropdown');
+        var toolbar = document.getElementById('mp-top-toolbar');
+        if (panel && panel.style.display === 'block' && toolbar && !toolbar.contains(e.target)) {
+          closeMpFilters();
+        }
+      });
+
+      document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') closeMpFilters();
+      });
+
+      window.toggleMpFilters = toggleMpFilters;
+      window.closeMpFilters = closeMpFilters;
     </script>
   `;
 

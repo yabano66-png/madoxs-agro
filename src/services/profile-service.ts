@@ -76,6 +76,28 @@ export class ProfileService {
       }
     }
 
+    // Include genuine organization-level farmer enrollments (never synthetic fallbacks)
+    const enrolledFarmers = this.repository.getAllEnrolledFarmers ? this.repository.getAllEnrolledFarmers() : [];
+    for (const ef of enrolledFarmers) {
+      const orgId = ef?.organizationId || ef?.ownerPartyId;
+      if (!orgId) continue;
+      const matchesUser =
+        (ef.userId && ef.userId === user.userId) ||
+        (ef.partyId && ef.partyId === user.partyId) ||
+        (ef.email && user.email && String(ef.email).toLowerCase() === String(user.email).toLowerCase());
+      if (!matchesUser) continue;
+      const orgRecord = allOrgs.find(o => o.organizationId === orgId);
+      if (orgRecord && !actualMemberships.some(m => m.organizationId === orgRecord.organizationId)) {
+        actualMemberships.push({
+          organizationId: orgRecord.organizationId,
+          organizationName: orgRecord.legalName || orgRecord.orgType,
+          membershipRole: 'ENROLLED_FARMER',
+          joinedDate: ef.enrolledAt || ef.createdAt || user.createdAt,
+          status: 'ACTIVE'
+        });
+      }
+    }
+
     // 5. Load persisted or default notification preferences
     const storedPrefs = this.repository.getUserCommunicationPreferences(user.partyId) || this.repository.getUserCommunicationPreferences(user.userId);
     const defaultNotifs: NotificationPreferences = {
@@ -120,15 +142,11 @@ export class ProfileService {
         totalHectares: Math.round(totalHectares * 100) / 100,
         activeCommodities: commodities.length > 0 ? commodities : ['MAIZE', 'SOYBEANS']
       },
-      organizationMemberships: actualMemberships.length > 0 ? actualMemberships : [
-        {
-          organizationId: 'org_madox_network',
-          organizationName: 'Madox Agricultural Network',
-          membershipRole: party.roles[0] || 'PARTICIPANT',
-          joinedDate: user.createdAt,
-          status: 'ACTIVE'
-        }
-      ],
+      organizationMemberships: actualMemberships,
+      staffAssignment: (user as any).staffAssignment || this.repository.getStaffAssignment(user.userId),
+      subscriptionPolicy: user.accountType === 'ORGANIZATION'
+        ? this.repository.getOrganizationSubscriptionPolicy()
+        : this.repository.getVendorSubscriptionPolicy(),
       roles: party.roles,
       accountStatus: user.accountStatus,
       verificationStatus: {

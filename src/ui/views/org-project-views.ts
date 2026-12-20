@@ -1466,6 +1466,7 @@ export function renderOrganizationDashboard(data: any, userContext: any): string
             window.history.replaceState({}, '', u.pathname + u.search);
           }
         } catch (e) {}
+        if (window.closeSidebar) window.closeSidebar();
       }
 
       (function bindSidebarOrgTabs() {

@@ -69,3 +69,4 @@ android/local.properties
 *.jks
 android/app/libnode/
 android/app/src/main/assets/nodejs-project/
+android/app/src/main/assets/matip-server-bundle.js

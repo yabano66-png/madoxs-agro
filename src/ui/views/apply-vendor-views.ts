@@ -331,7 +331,13 @@ export function renderApplyVendorPage(context: any): string {
     activeNavId: 'apply_vendor',
     user: {
       ...user,
-      accountType: user?.accountType || 'PERSONAL'
+      fullName,
+      roles,
+      activeRole: roles[0] || 'FARMER',
+      partyId: user?.partyId || party?.partyId,
+      accountType: user?.accountType || 'PERSONAL',
+      staffAssignment: user?.staffAssignment || context?.staffAssignment,
+      subscriptionPolicy: user?.subscriptionPolicy || context?.subscriptionPolicy
     },
     content
   });

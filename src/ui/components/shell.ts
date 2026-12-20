@@ -809,6 +809,18 @@ export function renderAppShell(
       if (bd) bd.classList.toggle('open');
     }
 
+    function closeSidebar() {
+      const sb = document.getElementById('mxSidebar');
+      const bd = document.getElementById('mxSidebarBackdrop');
+      if (sb) sb.classList.remove('open');
+      if (bd) bd.classList.remove('open');
+    }
+
+    document.addEventListener('click', (e) => {
+      const item = e.target && e.target.closest ? e.target.closest('#mxSidebar .mx-nav-item') : null;
+      if (item) closeSidebar();
+    });
+
     (function initGlobalSearchAutocomplete() {
       const input = document.getElementById('mxGlobalSearchInput');
       const dropdown = document.getElementById('mxGlobalSearchDropdown');
@@ -1682,6 +1694,8 @@ export function renderAppShell(
     }
 
     // Export essential handlers to window
+    window.toggleSidebar = toggleSidebar;
+    window.closeSidebar = closeSidebar;
     window.toggleAppTheme = toggleAppTheme;
     window.applyAppTheme = applyAppTheme;
     window.toggleLangDropdown = toggleLangDropdown;

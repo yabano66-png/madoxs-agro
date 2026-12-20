@@ -387,6 +387,7 @@ export function renderProfilePage(profile: UserProfileView): string {
           })}
         </div>
 
+        ${((profile.accountType === 'ORGANIZATION' || profile.roles.includes('ORGANIZATION_ADMIN') || profile.roles.includes('COOPERATIVE_ADMIN')) || (profile.organizationMemberships && profile.organizationMemberships.length > 0)) ? `
         <div style="margin-top: 1.5rem;">
           ${renderCard({
             title: 'Organization Context',
@@ -411,6 +412,7 @@ export function renderProfilePage(profile: UserProfileView): string {
             `
           })}
         </div>
+        ` : ''}
 
         <div style="margin-top: 1.5rem;">
           ${renderCard({
@@ -747,7 +749,9 @@ export function renderProfilePage(profile: UserProfileView): string {
       activeRole: profile.roles[0] || 'FARMER',
       partyId: profile.partyId,
       accountType: profile.accountType,
-      identityVerification: profile.identityVerification
+      identityVerification: profile.identityVerification,
+      staffAssignment: (profile as any).staffAssignment,
+      subscriptionPolicy: (profile as any).subscriptionPolicy
     },
     content: mainContent
   });

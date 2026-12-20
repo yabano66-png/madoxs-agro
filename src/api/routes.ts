@@ -329,6 +329,32 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
       return authContext;
     };
 
+    const buildShellUser = (userObj: any, roles?: any[], partyIdOverride?: string, organizationObj?: any) => {
+      const partyId = partyIdOverride || userObj.partyId;
+      const resolvedRoles = roles && roles.length > 0 ? roles : (repo.getParty(partyId)?.roles || userObj.roles || ['BUYER']);
+      const accountType = userObj.accountType;
+      const staffAssignment = repo.getStaffAssignment(userObj.userId) || userObj.staffAssignment;
+      const subscriptionPolicy = accountType === 'ORGANIZATION'
+        ? repo.getOrganizationSubscriptionPolicy()
+        : repo.getVendorSubscriptionPolicy();
+      return {
+        userId: userObj.userId,
+        firstName: userObj.firstName,
+        lastName: userObj.lastName,
+        fullName: `${userObj.firstName || ''} ${userObj.lastName || ''}`.trim() || userObj.email || 'User',
+        email: userObj.email,
+        partyId,
+        roles: resolvedRoles,
+        role: resolvedRoles[0],
+        activeRole: resolvedRoles[0],
+        accountType,
+        identityVerification: userObj.identityVerification,
+        staffAssignment,
+        subscriptionPolicy,
+        organizationId: organizationObj?.organizationId || userObj.organizationId
+      };
+    };
+
     try {
       // ==========================================
       // HTML WEB PAGES (SECTION 6, 7, 8 & MODULE 6)
@@ -571,18 +597,7 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
           const party = user.partyId ? repo.getParty(user.partyId) : undefined;
           const userRole = (party?.roles && party.roles.length > 0 ? party.roles[0] : session?.roles?.[0]) || 'BUYER';
           return sendHtml(200, renderAskAiChatPage({
-            user: {
-              userId: user.userId,
-              partyId: user.partyId,
-              firstName: user.firstName,
-              lastName: user.lastName,
-              fullName: `${user.firstName} ${user.lastName}`.trim(),
-              email: user.email,
-              accountType: user.accountType,
-              roles: party?.roles || session.roles,
-              role: userRole,
-              activeRole: userRole
-            },
+            user: buildShellUser(user, party?.roles || session.roles, user.partyId),
             userRole,
             initialQuery: url.searchParams.get('q') || undefined
           }));
@@ -709,12 +724,7 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
           earnings,
           withdrawals,
           approvedSettlements,
-          user: {
-            fullName: `${user.firstName} ${user.lastName}`,
-            partyId,
-            roles: authoritativeRoles,
-            activeRole: authoritativeRoles[0]
-          }
+          user: buildShellUser(user, authoritativeRoles, partyId)
         }));
       }
       if (method === 'GET' && url.pathname === '/transactions') {
@@ -1216,15 +1226,13 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
             // fallback
           }
 
-          return sendHtml(200, renderFinancingHubView(opps, apps, providers, readinessSummary, {
-            fullName: `${authContext.user.firstName} ${authContext.user.lastName}`,
-            email: authContext.user.email,
-            activeRole: authContext.roles[0],
-            roles: authContext.roles,
-            partyId: authContext.party.partyId,
-            accountType: authContext.user.accountType,
-            identityVerification: authContext.user.identityVerification
-          } as any));
+          return sendHtml(200, renderFinancingHubView(
+            opps,
+            apps,
+            providers,
+            readinessSummary,
+            buildShellUser(authContext.user, authContext.roles, authContext.party.partyId, authContext.organization) as any
+          ));
         } catch (err: any) {
           const userRole = getAuthSession()?.roles[0] || 'GUEST';
           if (err.message.includes('Authentication required')) {
@@ -1243,15 +1251,11 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
           const commodity = url.searchParams.get('commodity') || undefined;
           const opps = financingService.listFinancingOpportunities({ opportunityType: type, location, commodity }, authContext);
 
-          return sendHtml(200, renderOpportunitiesCatalogView(opps, { type, location, commodity }, {
-            fullName: `${authContext.user.firstName} ${authContext.user.lastName}`,
-            email: authContext.user.email,
-            activeRole: authContext.roles[0],
-            roles: authContext.roles,
-            partyId: authContext.party.partyId,
-            accountType: authContext.user.accountType,
-            identityVerification: authContext.user.identityVerification
-          } as any));
+          return sendHtml(200, renderOpportunitiesCatalogView(
+            opps,
+            { type, location, commodity },
+            buildShellUser(authContext.user, authContext.roles, authContext.party.partyId, authContext.organization) as any
+          ));
         } catch (err: any) {
           const userRole = getAuthSession()?.roles[0] || 'GUEST';
           if (err.message.includes('Authentication required')) {
@@ -1279,15 +1283,11 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
             // assessment is optional preview
           }
 
-          return sendHtml(200, renderOpportunityDetailView(opp, assessment, {
-            fullName: `${authContext.user.firstName} ${authContext.user.lastName}`,
-            email: authContext.user.email,
-            activeRole: authContext.roles[0],
-            roles: authContext.roles,
-            partyId: authContext.party.partyId,
-            accountType: authContext.user.accountType,
-            identityVerification: authContext.user.identityVerification
-          } as any));
+          return sendHtml(200, renderOpportunityDetailView(
+            opp,
+            assessment,
+            buildShellUser(authContext.user, authContext.roles, authContext.party.partyId, authContext.organization) as any
+          ));
         } catch (err: any) {
           const userRole = getAuthSession()?.roles[0] || 'GUEST';
           if (err.message.includes('Authentication required')) {
@@ -1310,15 +1310,10 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
           }
 
           const profile = financingService.getFinancingReadinessProfile(participantId, authContext);
-          return sendHtml(200, renderReadinessProfileView(profile, {
-            fullName: `${authContext.user.firstName} ${authContext.user.lastName}`,
-            email: authContext.user.email,
-            activeRole: authContext.roles[0],
-            roles: authContext.roles,
-            partyId: authContext.party.partyId,
-            accountType: authContext.user.accountType,
-            identityVerification: authContext.user.identityVerification
-          } as any));
+          return sendHtml(200, renderReadinessProfileView(
+            profile,
+            buildShellUser(authContext.user, authContext.roles, authContext.party.partyId, authContext.organization) as any
+          ));
         } catch (err: any) {
           const userRole = getAuthSession()?.roles[0] || 'GUEST';
           if (err.message.includes('Authentication required')) {
@@ -1335,15 +1330,10 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
           const status = url.searchParams.get('status') || undefined;
           const apps = financingService.listApplications({ status }, authContext);
 
-          return sendHtml(200, renderApplicationsRegisterView(apps, {
-            fullName: `${authContext.user.firstName} ${authContext.user.lastName}`,
-            email: authContext.user.email,
-            activeRole: authContext.roles[0],
-            roles: authContext.roles,
-            partyId: authContext.party.partyId,
-            accountType: authContext.user.accountType,
-            identityVerification: authContext.user.identityVerification
-          } as any));
+          return sendHtml(200, renderApplicationsRegisterView(
+            apps,
+            buildShellUser(authContext.user, authContext.roles, authContext.party.partyId, authContext.organization) as any
+          ));
         } catch (err: any) {
           const userRole = getAuthSession()?.roles[0] || 'GUEST';
           if (err.message.includes('Authentication required')) {
@@ -1362,15 +1352,11 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
           const roles = authContext.roles || [];
           const isReviewer = roles.includes('MADOX_ADMIN') || roles.includes('FINANCIER') || roles.includes('PROGRAMME_MANAGER');
 
-          return sendHtml(200, renderApplicationDetailView(app, isReviewer, {
-            fullName: `${authContext.user.firstName} ${authContext.user.lastName}`,
-            email: authContext.user.email,
-            activeRole: authContext.roles[0],
-            roles: authContext.roles,
-            partyId: authContext.party.partyId,
-            accountType: authContext.user.accountType,
-            identityVerification: authContext.user.identityVerification
-          } as any));
+          return sendHtml(200, renderApplicationDetailView(
+            app,
+            isReviewer,
+            buildShellUser(authContext.user, authContext.roles, authContext.party.partyId, authContext.organization) as any
+          ));
         } catch (err: any) {
           const userRole = getAuthSession()?.roles[0] || 'GUEST';
           if (err.message.includes('Authentication required')) {
@@ -1386,15 +1372,10 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
           const authContext = requirePermission('read', 'financing');
           const analytics = financingService.getFinancingAnalytics(authContext);
 
-          return sendHtml(200, renderFinancingAnalyticsView(analytics, {
-            fullName: `${authContext.user.firstName} ${authContext.user.lastName}`,
-            email: authContext.user.email,
-            activeRole: authContext.roles[0],
-            roles: authContext.roles,
-            partyId: authContext.party.partyId,
-            accountType: authContext.user.accountType,
-            identityVerification: authContext.user.identityVerification
-          } as any));
+          return sendHtml(200, renderFinancingAnalyticsView(
+            analytics,
+            buildShellUser(authContext.user, authContext.roles, authContext.party.partyId, authContext.organization) as any
+          ));
         } catch (err: any) {
           const userRole = getAuthSession()?.roles[0] || 'GUEST';
           if (err.message.includes('Authentication required')) {
@@ -1414,15 +1395,11 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
           const tab = url.searchParams.get('tab') || 'all';
           const tickets = customerCareService.listTickets({}, authContext);
 
-          return sendHtml(200, renderCustomerPortalView(tickets, tab, {
-            fullName: `${authContext.user.firstName} ${authContext.user.lastName}`,
-            email: authContext.user.email,
-            activeRole: authContext.roles[0],
-            roles: authContext.roles,
-            partyId: authContext.party.partyId,
-            accountType: authContext.user.accountType,
-            identityVerification: authContext.user.identityVerification
-          } as any));
+          return sendHtml(200, renderCustomerPortalView(
+            tickets,
+            tab,
+            buildShellUser(authContext.user, authContext.roles, authContext.party.partyId, authContext.organization) as any
+          ));
         } catch (err: any) {
           const userRole = getAuthSession()?.roles[0] || 'GUEST';
           if (err.message.includes('Authentication required')) {
@@ -1436,15 +1413,9 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
       if (method === 'GET' && url.pathname === '/support/new') {
         try {
           const authContext = requirePermission('create', 'tickets');
-          return sendHtml(200, renderNewTicketView({
-            fullName: `${authContext.user.firstName} ${authContext.user.lastName}`,
-            email: authContext.user.email,
-            activeRole: authContext.roles[0],
-            roles: authContext.roles,
-            partyId: authContext.party.partyId,
-            accountType: authContext.user.accountType,
-            identityVerification: authContext.user.identityVerification
-          } as any));
+          return sendHtml(200, renderNewTicketView(
+            buildShellUser(authContext.user, authContext.roles, authContext.party.partyId, authContext.organization) as any
+          ));
         } catch (err: any) {
           const userRole = getAuthSession()?.roles[0] || 'GUEST';
           if (err.message.includes('Authentication required')) {
@@ -1466,16 +1437,12 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
             if (rel.exists) relatedSummary = rel.summary;
           }
 
-          return sendHtml(200, renderTicketDetailView(detail.ticket, detail.messages, relatedSummary, {
-            fullName: `${authContext.user.firstName} ${authContext.user.lastName}`,
-            email: authContext.user.email,
-            activeRole: authContext.roles[0],
-            roles: authContext.roles,
-            userId: authContext.user.userId,
-            partyId: authContext.party.partyId,
-            accountType: authContext.user.accountType,
-            identityVerification: authContext.user.identityVerification
-          } as any));
+          return sendHtml(200, renderTicketDetailView(
+            detail.ticket,
+            detail.messages,
+            relatedSummary,
+            buildShellUser(authContext.user, authContext.roles, authContext.party.partyId, authContext.organization) as any
+          ));
         } catch (err: any) {
           const userRole = getAuthSession()?.roles[0] || 'GUEST';
           if (err.message.includes('Authentication required')) {
@@ -1495,14 +1462,11 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
           const queue = url.searchParams.get('q') || 'all';
           const tickets = customerCareService.listTickets({}, authContext);
 
-          return sendHtml(200, renderCustomerCareWorkspaceView(tickets, queue, {
-            fullName: `${authContext.user.firstName} ${authContext.user.lastName}`,
-            email: authContext.user.email,
-            activeRole: authContext.roles[0],
-            roles: authContext.roles,
-            userId: authContext.user.userId,
-            partyId: authContext.party.partyId
-          }));
+          return sendHtml(200, renderCustomerCareWorkspaceView(
+            tickets,
+            queue,
+            buildShellUser(authContext.user, authContext.roles, authContext.party.partyId, authContext.organization) as any
+          ));
         } catch (err: any) {
           const userRole = getAuthSession()?.roles[0] || 'GUEST';
           if (err.message.includes('Authentication required')) {
@@ -1521,13 +1485,10 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
           }
           const metrics = customerCareService.getDashboardMetrics(authContext);
 
-          return sendHtml(200, renderCustomerCareDashboardView(metrics, {
-            fullName: `${authContext.user.firstName} ${authContext.user.lastName}`,
-            email: authContext.user.email,
-            activeRole: authContext.roles[0],
-            roles: authContext.roles,
-            partyId: authContext.party.partyId
-          }));
+          return sendHtml(200, renderCustomerCareDashboardView(
+            metrics,
+            buildShellUser(authContext.user, authContext.roles, authContext.party.partyId, authContext.organization) as any
+          ));
         } catch (err: any) {
           const userRole = getAuthSession()?.roles[0] || 'GUEST';
           if (err.message.includes('Authentication required')) {
@@ -1541,13 +1502,9 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
       if (method === 'GET' && url.pathname === '/support/admin/config') {
         try {
           const authContext = requirePermission('manage', 'platform');
-          return sendHtml(200, renderAdminSupportConfigView({
-            fullName: `${authContext.user.firstName} ${authContext.user.lastName}`,
-            email: authContext.user.email,
-            activeRole: authContext.roles[0],
-            roles: authContext.roles,
-            partyId: authContext.party.partyId
-          }));
+          return sendHtml(200, renderAdminSupportConfigView(
+            buildShellUser(authContext.user, authContext.roles, authContext.party.partyId, authContext.organization) as any
+          ));
         } catch (err: any) {
           const userRole = getAuthSession()?.roles[0] || 'GUEST';
           if (err.message.includes('Authentication required')) {
@@ -1727,13 +1684,7 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
           const preferences = notificationService.getUserPreferences(partyId);
 
           return sendHtml(200, renderNotificationCenterView({
-            user: {
-              partyId,
-              fullName: `${authContext.user.firstName} ${authContext.user.lastName}`,
-              email: authContext.user.email,
-              roles: authContext.roles,
-              activeRole: authContext.roles[0]
-            },
+            user: buildShellUser(authContext.user, authContext.roles, partyId, authContext.organization) as any,
             notifications,
             unreadCount,
             announcements,
@@ -1810,13 +1761,7 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
           return sendHtml(
             200,
             renderGlobalSearchView({
-              user: {
-                partyId: authContext.party.partyId,
-                fullName: `${authContext.user.firstName} ${authContext.user.lastName}`,
-                email: authContext.user.email,
-                roles: authContext.roles,
-                activeRole: authContext.roles[0]
-              },
+              user: buildShellUser(authContext.user, authContext.roles, authContext.party.partyId, authContext.organization) as any,
               searchResponse,
               recentSearches: recentActivity.recentSearches,
               recentVisits: recentActivity.recentVisits,
@@ -4033,7 +3978,13 @@ self.addEventListener('fetch', (event) => {
             return res.end();
           }
 
-          return sendHtml(200, renderApplyVendorPage(context));
+          return sendHtml(200, renderApplyVendorPage({
+            ...context,
+            staffAssignment: repo.getStaffAssignment(context.user.userId) || (context.user as any).staffAssignment,
+            subscriptionPolicy: context.user.accountType === 'ORGANIZATION'
+              ? repo.getOrganizationSubscriptionPolicy()
+              : repo.getVendorSubscriptionPolicy()
+          }));
         } catch (err: any) {
           res.writeHead(302, { Location: `/login?returnUrl=${encodeURIComponent(url.pathname)}` });
           return res.end();
@@ -4179,10 +4130,7 @@ self.addEventListener('fetch', (event) => {
           const allRecords = isAdmin ? repo.listFarmVerifications() : undefined;
 
           return sendHtml(200, renderFarmVerificationPage(record, {
-            fullName: `${context.user.firstName} ${context.user.lastName}`,
-            roles: context.roles,
-            partyId: context.user.partyId,
-            userId: context.user.userId,
+            ...buildShellUser(context.user, context.roles, context.user.partyId, context.organization),
             accountType: context.user.accountType || (isFarmer ? 'FARMER' : 'PERSONAL'),
             state: context.user.state
           }, allRecords));
@@ -4364,16 +4312,7 @@ self.addEventListener('fetch', (event) => {
           const listings = marketplaceService.searchListings(context, filters);
           const cart = marketplaceService.getCart(context);
           const commodities = repo.getAllCommodities ? repo.getAllCommodities() : [];
-          return sendHtml(200, renderMarketplaceView({ listings, cart, filters, commodities }, {
-            userId: context.user.userId,
-            fullName: `${context.user.firstName} ${context.user.lastName}`,
-            roles: context.roles,
-            activeRole: context.roles[0],
-            partyId: context.user.partyId,
-            accountType: context.user.accountType,
-            identityVerification: context.user.identityVerification,
-            subscriptionPolicy: repo.getVendorSubscriptionPolicy()
-          }));
+          return sendHtml(200, renderMarketplaceView({ listings, cart, filters, commodities }, buildShellUser(context.user, context.roles, context.user.partyId, context.organization)));
         } catch (err: any) {
           const userRole = getAuthSession()?.roles[0] || 'GUEST';
           if (err.message.includes('Authentication required')) {
@@ -5958,7 +5897,7 @@ self.addEventListener('fetch', (event) => {
             res.writeHead(302, { Location: '/login?returnUrl=/orders' });
             return res.end();
           }
-          const shellUser = { ...context.user, fullName: `${context.user.firstName} ${context.user.lastName}`, roles: context.roles, activeRole: context.roles[0], partyId: context.party.partyId };
+          const shellUser = { ...context.user, ...buildShellUser(context.user, context.roles, context.party.partyId, context.organization) };
           const dashboardData = orderService.getOrderDashboard(context);
           return sendHtml(200, renderOrderDashboard(dashboardData, shellUser));
         } catch (err: any) {
@@ -5982,7 +5921,7 @@ self.addEventListener('fetch', (event) => {
             res.writeHead(302, { Location: `/login?returnUrl=${encodeURIComponent(url.pathname)}` });
             return res.end();
           }
-          const shellUser = { ...context.user, fullName: `${context.user.firstName} ${context.user.lastName}`, roles: context.roles, activeRole: context.roles[0], partyId: context.party.partyId };
+          const shellUser = { ...context.user, ...buildShellUser(context.user, context.roles, context.party.partyId, context.organization) };
           const details = orderService.getOrder(context, orderId);
           return sendHtml(200, renderOrderDetailView(details.order, details.items, details.fulfillments, details.timeline, shellUser));
         } catch (err: any) {

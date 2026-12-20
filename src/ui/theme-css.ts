@@ -1033,7 +1033,7 @@ a.mx-btn, a.mx-btn:visited {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .mx-topbar {
@@ -1046,7 +1046,7 @@ a.mx-btn, a.mx-btn:visited {
   padding: 0 1.75rem;
   position: sticky;
   top: 0;
-  z-index: 50;
+  z-index: 90;
 }
 
 .mx-topbar-search {
@@ -1243,17 +1243,17 @@ a.mx-btn, a.mx-btn:visited {
 /* Ensure container elements do not overflow horizontally */
 html, body {
   max-width: 100vw;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 .mx-shell {
   width: 100%;
   max-width: 100vw;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 .mx-workspace {
   min-width: 0;
   max-width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 .mx-content-body {
   min-width: 0;

@@ -3,19 +3,19 @@ package com.madox.agro
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.DownloadManager
-import android.content.Context
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
 import android.provider.MediaStore
+import android.util.Base64
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
@@ -27,6 +27,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -47,37 +48,20 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
+import java.nio.charset.StandardCharsets
 
 class MainActivity : AppCompatActivity() {
 
     companion object {
-        init {
-            System.loadLibrary("native-lib")
-            System.loadLibrary("node")
-        }
-
-        private const val LOCAL_PORT = 3000
-        private const val LOCAL_HOST = "127.0.0.1"
-        private const val LOCAL_BASE_URL = "http://$LOCAL_HOST:$LOCAL_PORT"
-        private const val LOCAL_HEALTH_URL = "$LOCAL_BASE_URL/api/v1/health?format=json"
-        private const val PREFS_NAME = "NODEJS_MOBILE_PREFS"
-        private const val KEY_LAST_UPDATE = "NODEJS_MOBILE_APK_LastUpdateTime"
+        private const val LOCAL_HOST = MatipLocalEngine.LOCAL_HOST
+        private const val LOCAL_BASE_URL = MatipLocalEngine.LOCAL_BASE_URL
         private const val DOUBLE_BACK_EXIT_MS = 2000L
-
-        @Volatile
-        private var startedNodeAlready = false
     }
-
-    private external fun startNodeWithArguments(
-        arguments: Array<String>,
-        homeDir: String,
-        tmpDir: String
-    ): Int
 
     private lateinit var rootContainer: FrameLayout
     private lateinit var webView: WebView
@@ -105,6 +89,71 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun setCanRefresh(allowed: Boolean) {
             canSwipeRefresh = allowed
+        }
+    }
+
+    private inner class AndroidHttpBridge {
+        @JavascriptInterface
+        fun request(
+            reqId: String,
+            method: String,
+            pathWithQuery: String,
+            headersJson: String,
+            bodyBase64: String,
+            followRedirects: Boolean
+        ) {
+            val headersMap = LinkedHashMap<String, String>()
+            try {
+                val obj = JSONObject(headersJson)
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    headersMap[k] = obj.optString(k, "")
+                }
+            } catch (_: Exception) {}
+
+            val bodyBytes = if (bodyBase64.isNotEmpty()) {
+                try {
+                    Base64.decode(bodyBase64, Base64.DEFAULT)
+                } catch (_: Exception) {
+                    ByteArray(0)
+                }
+            } else {
+                ByteArray(0)
+            }
+
+            MatipLocalEngine.dispatchWithRedirects(
+                method,
+                pathWithQuery,
+                headersMap,
+                bodyBytes,
+                followRedirects
+            ) { resp, finalUrl ->
+                val headersArr = JSONArray()
+                for ((k, v) in resp.headers) {
+                    val pair = JSONArray()
+                    pair.put(k)
+                    pair.put(v)
+                    headersArr.put(pair)
+                }
+                val respB64 = if (resp.bodyBytes.isNotEmpty()) {
+                    Base64.encodeToString(resp.bodyBytes, Base64.NO_WRAP)
+                } else {
+                    ""
+                }
+                val callbackJs = "window.__onAndroidHttpResponse(" +
+                    "${JSONObject.quote(reqId)}, " +
+                    "${resp.status}, " +
+                    "${JSONObject.quote(headersArr.toString())}, " +
+                    "${JSONObject.quote(respB64)}, " +
+                    "${JSONObject.quote(finalUrl)}" +
+                    ");"
+                mainHandler.post {
+                    if (!isDestroyedFlag) {
+                        webView.evaluateJavascript(callbackJs, null)
+                    }
+                }
+            }
         }
     }
 
@@ -178,7 +227,7 @@ class MainActivity : AppCompatActivity() {
         configureSwipeRefresh()
         configureBackNavigation()
 
-        startEmbeddedNodeAndLoad(intent)
+        startLocalEngineAndLoad(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -214,96 +263,15 @@ class MainActivity : AppCompatActivity() {
         return false
     }
 
-    private fun startEmbeddedNodeAndLoad(launchIntent: Intent?) {
-        if (!startedNodeAlready) {
-            startedNodeAlready = true
-            Thread {
-                val nodeDir = File(filesDir, "nodejs-project").absolutePath
-                if (wasApkUpdated() || !File(nodeDir, "main.js").exists()) {
-                    extractBundledNodeProject(nodeDir)
-                    saveLastUpdateTime()
-                }
-                startNodeWithArguments(
-                    arrayOf("node", "$nodeDir/main.js"),
-                    filesDir.absolutePath,
-                    cacheDir.absolutePath
-                )
-            }.apply {
-                name = "MatipNodeThread"
-                start()
-            }
-        }
-
-        waitForEmbeddedServerAndLoad(launchIntent)
-    }
-
-    private fun waitForEmbeddedServerAndLoad(launchIntent: Intent?) {
-        Thread {
-            val deadlineMs = System.currentTimeMillis() + 30_000L
-            while (!isDestroyedFlag && System.currentTimeMillis() < deadlineMs) {
-                if (isEmbeddedServerHealthy()) {
-                    mainHandler.post {
-                        if (!isDestroyedFlag) {
-                            splashStatusText.text = "Loading Madoxs Agro..."
-                            if (!handleIncomingDeepLink(launchIntent)) {
-                                webView.loadUrl("$LOCAL_BASE_URL/")
-                            }
-                        }
-                    }
-                    return@Thread
-                }
-                try {
-                    Thread.sleep(150L)
-                } catch (_: InterruptedException) {
-                    return@Thread
+    private fun startLocalEngineAndLoad(launchIntent: Intent?) {
+        MatipLocalEngine.ensureStarted(this) {
+            if (!isDestroyedFlag) {
+                splashStatusText.text = "Loading Madoxs Agro..."
+                if (!handleIncomingDeepLink(launchIntent)) {
+                    webView.loadUrl("$LOCAL_BASE_URL/")
                 }
             }
-
-            mainHandler.post {
-                if (!isDestroyedFlag) {
-                    splashStatusText.text = "Finalizing startup..."
-                    if (!handleIncomingDeepLink(launchIntent)) {
-                        webView.loadUrl("$LOCAL_BASE_URL/")
-                    }
-                }
-            }
-        }.apply {
-            name = "MatipHealthProbeThread"
-            start()
         }
-    }
-
-    private fun isEmbeddedServerHealthy(): Boolean {
-        var conn: HttpURLConnection? = null
-        return try {
-            val url = URL(LOCAL_HEALTH_URL)
-            conn = (url.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 500
-                readTimeout = 500
-                requestMethod = "GET"
-            }
-            conn.responseCode == 200
-        } catch (_: Exception) {
-            false
-        } finally {
-            conn?.disconnect()
-        }
-    }
-
-    private fun extractBundledNodeProject(nodeDir: String) {
-        val targetRoot = File(nodeDir)
-        if (!targetRoot.exists()) {
-            targetRoot.mkdirs()
-        }
-        // Preserve user runtime persistence folder (data/) across APK updates;
-        // overwrite server bundle and static assets cleanly.
-        val assetsSubDir = File(targetRoot, "assets")
-        if (assetsSubDir.exists()) {
-            deleteFolderRecursively(assetsSubDir)
-        }
-        File(targetRoot, "main.js").delete()
-        File(targetRoot, "server.cjs").delete()
-        copyAssetFolder(applicationContext.assets, "nodejs-project", nodeDir)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -331,6 +299,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.addJavascriptInterface(AndroidWebBridge(), "AndroidAppBridge")
+        webView.addJavascriptInterface(AndroidHttpBridge(), "AndroidHttp")
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -437,7 +406,7 @@ class MainActivity : AppCompatActivity() {
                             request: WebResourceRequest
                         ): Boolean {
                             val targetUri = request.url
-                            handleNavigationUri(targetUri)
+                            handleNavigationUri(targetUri, fromPopup = true)
                             popupView.destroy()
                             return true
                         }
@@ -475,6 +444,82 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest
+            ): WebResourceResponse? {
+                val reqUri = request.url
+                val host = reqUri.host?.lowercase() ?: ""
+                if ((reqUri.scheme == "http" || reqUri.scheme == "https") &&
+                    (host == LOCAL_HOST || host == "localhost")
+                ) {
+                    val pathWithQuery = buildPathWithQuery(reqUri)
+                    val hdrs = request.requestHeaders ?: emptyMap()
+                    var resp = MatipLocalEngine.dispatchSync(
+                        request.method ?: "GET",
+                        pathWithQuery,
+                        hdrs
+                    )
+                    MatipLocalEngine.applySetCookies(resp)
+
+                    if (resp.status in listOf(301, 302, 303, 307, 308)) {
+                        val location = resp.firstHeader("Location")
+                        if (!location.isNullOrBlank()) {
+                            val resolved = Uri.parse(LOCAL_BASE_URL).buildUpon().build().let {
+                                java.net.URI(LOCAL_BASE_URL).resolve(location).toString()
+                            }
+                            val resolvedUri = Uri.parse(resolved)
+                            val targetHost = resolvedUri.host?.lowercase() ?: ""
+                            if (request.isForMainFrame) {
+                                val isExternal = targetHost != LOCAL_HOST && targetHost != "localhost"
+                                if (isExternal) {
+                                    mainHandler.post {
+                                        if (targetHost == "accounts.google.com" || targetHost.endsWith(".google.com")) {
+                                            openCustomTab(resolvedUri)
+                                        } else {
+                                            openExternalIntent(resolvedUri)
+                                        }
+                                    }
+                                    val backHtml = "<!doctype html><html><head><meta charset=\"utf-8\">" +
+                                        "<script>if(history.length>1){history.back();}else{window.location.replace('${LOCAL_BASE_URL}/login');}</script>" +
+                                        "</head><body style=\"background:#123C32\"></body></html>"
+                                    return WebResourceResponse(
+                                        "text/html",
+                                        "utf-8",
+                                        200,
+                                        "OK",
+                                        mapOf("Cache-Control" to "no-store"),
+                                        ByteArrayInputStream(backHtml.toByteArray(StandardCharsets.UTF_8))
+                                    )
+                                } else {
+                                    val navHtml = "<!doctype html><html><head><meta charset=\"utf-8\">" +
+                                        "<script>window.location.replace(${JSONObject.quote(resolved)});</script>" +
+                                        "</head><body></body></html>"
+                                    return WebResourceResponse(
+                                        "text/html",
+                                        "utf-8",
+                                        200,
+                                        "OK",
+                                        mapOf("Cache-Control" to "no-store"),
+                                        ByteArrayInputStream(navHtml.toByteArray(StandardCharsets.UTF_8))
+                                    )
+                                }
+                            } else if (targetHost == LOCAL_HOST || targetHost == "localhost") {
+                                resp = MatipLocalEngine.dispatchSync(
+                                    "GET",
+                                    buildPathWithQuery(resolvedUri),
+                                    hdrs
+                                )
+                                MatipLocalEngine.applySetCookies(resp)
+                            }
+                        }
+                    }
+
+                    return MatipLocalEngine.toWebResourceResponse(resp)
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
             override fun shouldOverrideUrlLoading(
                 view: WebView,
                 request: WebResourceRequest
@@ -514,16 +559,22 @@ class MainActivity : AppCompatActivity() {
                 if (!hasLoadedFirstPage) {
                     mainHandler.postDelayed({
                         if (!isDestroyedFlag && !hasLoadedFirstPage) {
-                            waitForEmbeddedServerAndLoad(null)
+                            startLocalEngineAndLoad(null)
                         }
-                    }, 500L)
+                    }, 300L)
                 }
             }
         }
 
-        webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
-            downloadFile(url, userAgent, contentDisposition, mimetype)
+        webView.setDownloadListener { url, _, contentDisposition, mimetype, _ ->
+            downloadFile(url, contentDisposition, mimetype)
         }
+    }
+
+    private fun buildPathWithQuery(uri: Uri): String {
+        val p = uri.encodedPath?.takeIf { it.isNotBlank() } ?: "/"
+        val q = uri.encodedQuery
+        return if (!q.isNullOrBlank()) "$p?$q" else p
     }
 
     private fun injectAndroidScrollGuard() {
@@ -660,7 +711,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun handleNavigationUri(uri: Uri): Boolean {
+    private fun handleNavigationUri(uri: Uri, fromPopup: Boolean = false): Boolean {
         val scheme = uri.scheme?.lowercase() ?: return false
 
         if (scheme == "tel" || scheme == "mailto" || scheme == "sms" || scheme == "whatsapp") {
@@ -673,7 +724,7 @@ class MainActivity : AppCompatActivity() {
             if (host == LOCAL_HOST || host == "localhost") {
                 val path = uri.path ?: ""
                 if (path.contains("/download", ignoreCase = true)) {
-                    downloadFile(uri.toString(), webView.settings.userAgentString, "", "application/octet-stream")
+                    downloadFile(uri.toString(), "", "application/octet-stream")
                     return true
                 }
                 if ((path == "/api/v1/auth/google/initiate" || path == "/auth/google") &&
@@ -683,10 +734,11 @@ class MainActivity : AppCompatActivity() {
                     webView.loadUrl(androidUri.toString())
                     return true
                 }
-                if (webView.url != uri.toString()) {
+                if (fromPopup) {
                     webView.loadUrl(uri.toString())
+                    return true
                 }
-                return true
+                return false
             }
 
             // Open Google OAuth in Chrome Custom Tabs so Google does not return 403 disallowed_useragent
@@ -814,124 +866,60 @@ class MainActivity : AppCompatActivity() {
 
     private fun downloadFile(
         url: String,
-        userAgent: String,
         contentDisposition: String,
         mimetype: String
     ) {
-        try {
-            val fileName = URLUtil.guessFileName(url, contentDisposition, mimetype)
-            val request = DownloadManager.Request(Uri.parse(url)).apply {
-                setMimeType(mimetype)
-                val cookies = CookieManager.getInstance().getCookie(url)
-                if (!cookies.isNullOrBlank()) {
-                    addRequestHeader("Cookie", cookies)
-                }
-                if (userAgent.isNotBlank()) {
-                    addRequestHeader("User-Agent", userAgent)
-                }
-                setTitle(fileName)
-                setDescription("Downloading from Madoxs Agro...")
-                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-            }
-            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            dm.enqueue(request)
-            Toast.makeText(this, "Downloading $fileName...", Toast.LENGTH_SHORT).show()
-        } catch (_: Exception) {
-            openExternalIntent(Uri.parse(url))
+        val parsed = Uri.parse(url)
+        val host = parsed.host?.lowercase() ?: ""
+        if (host != LOCAL_HOST && host != "localhost") {
+            openExternalIntent(parsed)
+            return
         }
-    }
 
-    private fun wasApkUpdated(): Boolean {
-        val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val previousLastUpdateTime = prefs.getLong(KEY_LAST_UPDATE, 0L)
-        val lastUpdateTime = try {
-            val info = applicationContext.packageManager.getPackageInfo(packageName, 0)
-            info.lastUpdateTime
-        } catch (_: PackageManager.NameNotFoundException) {
-            1L
-        }
-        return lastUpdateTime != previousLastUpdateTime
-    }
+        val pathWithQuery = buildPathWithQuery(parsed)
+        val guessedName = URLUtil.guessFileName(url, contentDisposition, mimetype)
+            .ifBlank { "madoxs_export.bin" }
 
-    private fun saveLastUpdateTime() {
-        val lastUpdateTime = try {
-            val info = applicationContext.packageManager.getPackageInfo(packageName, 0)
-            info.lastUpdateTime
-        } catch (_: PackageManager.NameNotFoundException) {
-            1L
-        }
-        applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putLong(KEY_LAST_UPDATE, lastUpdateTime)
-            .apply()
-    }
-
-    private fun deleteFolderRecursively(file: File): Boolean {
-        return try {
-            var res = true
-            file.listFiles()?.forEach { child ->
-                res = res && if (child.isDirectory) {
-                    deleteFolderRecursively(child)
-                } else {
-                    child.delete()
-                }
-            }
-            res && file.delete()
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    private fun copyAssetFolder(
-        assetManager: AssetManager,
-        fromAssetPath: String,
-        toPath: String
-    ): Boolean {
-        return try {
-            val files = assetManager.list(fromAssetPath) ?: emptyArray()
-            var res = true
-            if (files.isEmpty()) {
-                res = copyAsset(assetManager, fromAssetPath, toPath)
-            } else {
-                File(toPath).mkdirs()
-                for (file in files) {
-                    res = res && copyAssetFolder(
-                        assetManager,
-                        "$fromAssetPath/$file",
-                        "$toPath/$file"
-                    )
-                }
-            }
-            res
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    private fun copyAsset(
-        assetManager: AssetManager,
-        fromAssetPath: String,
-        toPath: String
-    ): Boolean {
-        return try {
-            assetManager.open(fromAssetPath).use { input ->
-                val outFile = File(toPath)
-                outFile.parentFile?.mkdirs()
-                FileOutputStream(outFile).use { output ->
-                    val buffer = ByteArray(8192)
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read == -1) break
-                        output.write(buffer, 0, read)
+        Thread {
+            try {
+                val resp = MatipLocalEngine.dispatchSync("GET", pathWithQuery, emptyMap())
+                if (resp.status !in 200..299 || resp.bodyBytes.isEmpty()) {
+                    mainHandler.post {
+                        Toast.makeText(this, "Download unavailable (${resp.status}).", Toast.LENGTH_SHORT).show()
                     }
-                    output.flush()
+                    return@Thread
+                }
+
+                val ct = resp.firstHeader("Content-Type") ?: mimetype
+                val disp = resp.firstHeader("Content-Disposition") ?: contentDisposition
+                val finalName = URLUtil.guessFileName(url, disp, ct).ifBlank { guessedName }
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, finalName)
+                        put(MediaStore.Downloads.MIME_TYPE, ct.substringBefore(';').trim().ifBlank { "application/octet-stream" })
+                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    }
+                    val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    if (uri != null) {
+                        contentResolver.openOutputStream(uri)?.use { it.write(resp.bodyBytes) }
+                    }
+                } else {
+                    @Suppress("DEPRECATION")
+                    val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                    if (!dir.exists()) dir.mkdirs()
+                    FileOutputStream(File(dir, finalName)).use { it.write(resp.bodyBytes) }
+                }
+
+                mainHandler.post {
+                    Toast.makeText(this, "Saved $finalName to Downloads", Toast.LENGTH_SHORT).show()
+                }
+            } catch (_: Exception) {
+                mainHandler.post {
+                    Toast.makeText(this, "Failed to save download.", Toast.LENGTH_SHORT).show()
                 }
             }
-            true
-        } catch (_: IOException) {
-            false
-        }
+        }.start()
     }
 
     override fun onPause() {

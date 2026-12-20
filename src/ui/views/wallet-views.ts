@@ -1125,6 +1125,7 @@ export function renderWalletPage(props: WalletViewProps): string {
     ],
     actions: headerActions,
     user: {
+      ...(user as any),
       fullName: user.fullName,
       partyId: user.partyId,
       roles: user.roles || ['FARMER'],
