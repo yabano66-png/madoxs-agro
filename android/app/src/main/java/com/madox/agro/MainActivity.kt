@@ -634,7 +634,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        if (fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
+        if (fileChooserParams?.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) {
             contentIntent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         }
 
