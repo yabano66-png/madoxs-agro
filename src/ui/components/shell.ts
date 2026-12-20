@@ -107,12 +107,14 @@ export const VENDOR_NAVIGATION_ITEMS: NavItemConfig[] = [
   { id: 'vendor_reports', label: 'Reports', url: '/vendor-workspace?tab=reports', icon: 'file-text' },
   { id: 'wallet', label: 'Wallet', url: '/vendor-workspace?tab=wallet', icon: 'dollar-sign' },
   { id: 'vendor_farmers', label: 'Farmers', url: '/vendor-workspace?tab=farmers', icon: 'users' },
-  { id: 'financing', label: 'Capital & Grants', url: '/financing', icon: 'trending-up' }
+  { id: 'financing', label: 'Capital & Grants', url: '/financing', icon: 'trending-up' },
+  { id: 'chat', label: 'Ask AI Chat', url: '/chat', icon: 'sparkles' },
+  { id: 'profile', label: 'My Profile & Settings', url: '/profile', icon: 'user' }
 ];
 
 export const PERSONAL_NAVIGATION_ITEMS: NavItemConfig[] = [
-  { id: 'personal_dashboard', label: 'Personal Account Dashboard', url: '/buyer-workspace?tab=dashboard', icon: 'chart-bar' },
   { id: 'marketplace', label: 'Commodity Marketplace', url: '/marketplace', icon: 'shopping-cart' },
+  { id: 'personal_dashboard', label: 'Personal Account Dashboard', url: '/buyer-workspace?tab=dashboard', icon: 'chart-bar' },
   { id: 'personal_orders', label: 'Orders', url: '/buyer-workspace?tab=orders', icon: 'shopping-bag' },
   { id: 'personal_transactions', label: 'Transaction History', url: '/buyer-workspace?tab=transactions', icon: 'file-text' },
   { id: 'wallet', label: 'Wallet', url: '/buyer-workspace?tab=wallet', icon: 'dollar-sign' },
@@ -139,10 +141,13 @@ export const MADOX_NAVIGATION_GROUPS: NavGroupConfig[] = [
   {
     title: 'Command Center',
     items: [
+      { id: 'marketplace', label: 'Commodity Marketplace', url: '/marketplace', icon: 'shopping-cart' },
       { id: 'dashboard', label: 'Super Admin Dashboard', url: '/admin', icon: 'chart-bar', allowedRoles: ['MADOX_ADMIN'] },
       { id: 'search', label: 'Global Search & Discovery', url: '/search', icon: 'search' },
       { id: 'notifications', label: 'Notification Center', url: '/notifications', icon: 'bell' },
-      { id: 'wallet', label: 'Digital Wallet', url: '/wallet', icon: 'dollar-sign' }
+      { id: 'wallet', label: 'Digital Wallet', url: '/wallet', icon: 'dollar-sign' },
+      { id: 'chat', label: 'Ask AI Chat', url: '/chat', icon: 'sparkles' },
+      { id: 'profile', label: 'My Profile & Settings', url: '/profile', icon: 'user' }
     ]
   },
   {
@@ -156,6 +161,7 @@ export const MADOX_NAVIGATION_GROUPS: NavGroupConfig[] = [
     title: 'Accounts & Staff Governance',
     items: [
       { id: 'admin_users', label: 'User Directory & Staff Roles', url: '/admin/users', icon: 'users', allowedRoles: ['MADOX_ADMIN'] },
+      { id: 'admin_slideshow', label: 'Auth Slideshow Manager', url: '/admin/slideshow', icon: 'image', allowedRoles: ['MADOX_ADMIN'] },
       { id: 'admin_settings', label: 'System Settings & Config', url: '/admin/settings', icon: 'settings', allowedRoles: ['MADOX_ADMIN'] },
       { id: 'admin_backups', label: 'Backups & Disaster Recovery', url: '/admin/backups', icon: 'database', allowedRoles: ['MADOX_ADMIN'] },
       { id: 'organizations', label: 'Organizations & Partners', url: '/organizations', icon: 'building', allowedRoles: ['MADOX_ADMIN', 'ORGANIZATION_ADMIN', 'COOPERATIVE', 'PROGRAMME_MANAGER', 'NGO_MANAGER'] },
@@ -165,7 +171,6 @@ export const MADOX_NAVIGATION_GROUPS: NavGroupConfig[] = [
   {
     title: 'Marketplace & Supply Chain',
     items: [
-      { id: 'marketplace', label: 'Commodity Marketplace', url: '/marketplace', icon: 'dollar-sign' },
       { id: 'orders', label: 'Orders & Fulfillment', url: '/orders', icon: 'credit-card', allowedRoles: ['MADOX_ADMIN', 'BUYER', 'PROCESSOR', 'SUPPLIER', 'WAREHOUSEMAN', 'TRANSPORTER', 'CUSTOMER_CARE', 'PROGRAMME_MANAGER', 'ORGANIZATION_ADMIN'] },
       { id: 'warehouse', label: 'Warehouses & Silos', url: '/warehouse', icon: 'warehouse', allowedRoles: ['MADOX_ADMIN', 'WAREHOUSEMAN', 'WAREHOUSE_OPERATOR', 'PROGRAMME_MANAGER', 'ORGANIZATION_ADMIN', 'QUALITY_INSPECTOR'] },
       { id: 'quality', label: 'Quality Inspections', url: '/quality', icon: 'shield-check', allowedRoles: ['MADOX_ADMIN', 'QUALITY_INSPECTOR', 'WAREHOUSEMAN', 'WAREHOUSE_OPERATOR', 'FIELD_OFFICER', 'BUYER', 'PROCUREMENT_OFFICER', 'PROGRAMME_MANAGER', 'COMPLIANCE_OFFICER'] },
@@ -259,10 +264,16 @@ export function renderAppShell(
     activeId.startsWith('vendor_')
   );
 
+  const isFarmer = resolvedAccountType === 'FARMER' || activeRoleLabel === 'FARMER' || resolvedRoles.includes('FARMER') || rawUser.accountType === 'FARMER';
+
   const isPersonalSidebar = !isSuperAdmin && !isOrganizationSidebar && !isVendorSidebar && (
     resolvedAccountType === 'PERSONAL' ||
+    resolvedAccountType === 'FARMER' ||
     activeRoleLabel === 'BUYER' ||
-    activeId.startsWith('personal_')
+    activeRoleLabel === 'FARMER' ||
+    activeId.startsWith('personal_') ||
+    activeId === 'farm_verification' ||
+    activeId === 'apply_vendor'
   );
 
   const vendorPromoPolicy = (rawUser as any).subscriptionPolicy || {};
@@ -272,7 +283,16 @@ export function renderAppShell(
   let navGroupsMarkup = '';
   if (isPersonalSidebar) {
     const staffInfo = getStaffRoleInfo(rawUser);
-    const navItems = [...PERSONAL_NAVIGATION_ITEMS];
+    const navItems = PERSONAL_NAVIGATION_ITEMS.map(item => {
+      if (item.id === 'personal_dashboard') {
+        return {
+          ...item,
+          label: isFarmer ? 'Farmer Personal Account' : 'Buyer Personal Account'
+        };
+      }
+      return item;
+    });
+
     if (staffInfo) {
       navItems.push({
         id: 'staff_role',
@@ -282,17 +302,42 @@ export function renderAppShell(
       });
     }
 
+    if (isFarmer) {
+      navItems.push({
+        id: 'apply_vendor',
+        label: 'Apply to Become a Vendor',
+        url: '/apply-vendor',
+        icon: 'award'
+      });
+      navItems.push({
+        id: 'farm_verification',
+        label: 'Farm Verification',
+        url: '/farm-verification',
+        icon: 'shield-check'
+      });
+      navItems.push({
+        id: 'chat',
+        label: 'Ask AI Chat',
+        url: '/chat',
+        icon: 'sparkles'
+      });
+    }
+
     navGroupsMarkup = `
       <div class="mx-nav-group">
         ${navItems.map(item => {
           const isActive = item.id === activeId ||
+            (item.id === 'apply_vendor' && (activeId === 'apply_vendor' || activeId === 'apply-vendor' || activeId === 'vendor_verification')) ||
+            (item.id === 'farm_verification' && (activeId === 'farm_verification' || activeId === 'farm-verification')) ||
             (item.id === 'staff_role' && (activeId === 'staff_role' || activeId === 'staff-role')) ||
-            (item.id === 'personal_dashboard' && (activeId === 'buyer_workspace' || activeId === 'dashboard')) ||
+            (item.id === 'profile' && (activeId === 'profile' || activeId === 'settings')) ||
+            (item.id === 'personal_dashboard' && (activeId === 'buyer_workspace' || activeId === 'dashboard' || activeId === 'personal_dashboard')) ||
             (item.id === 'marketplace' && activeId === 'marketplace') ||
             (item.id === 'personal_orders' && activeId === 'orders') ||
             (item.id === 'personal_transactions' && activeId === 'transactions') ||
             (item.id === 'wallet' && activeId === 'wallet') ||
-            (item.id === 'financing' && activeId === 'financing');
+            (item.id === 'financing' && activeId === 'financing') ||
+            (item.id === 'chat' && (activeId === 'chat' || activeId === 'ask_ai'));
           const badge = item.badge !== undefined ? `<span class="mx-nav-badge">${item.badge}</span>` : '';
           return `
             <a href="${item.url}" class="mx-nav-item${isActive ? ' active' : ''}" id="nav_${item.id}" data-personal-nav="${item.id}">
@@ -429,7 +474,7 @@ export function renderAppShell(
     <header class="mx-page-header">
       <div>
         ${breadcrumbMarkup}
-        <h1 class="mx-page-title">${props.title}</h1>
+        <h1 class="mx-page-title">${escapeHtml(props.title)}</h1>
         ${pageDescription ? `<p class="mx-page-description">${pageDescription}</p>` : ''}
       </div>
       ${props.actions ? `<div class="mx-page-actions" style="display: flex; gap: 0.75rem;">${props.actions}</div>` : ''}
@@ -440,7 +485,7 @@ export function renderAppShell(
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#123C32">
   <title>${props.title} | Madox Agricultural Infrastructure</title>
   <style>
@@ -450,7 +495,9 @@ export function renderAppShell(
       top: calc(100% + 6px);
       left: 0;
       right: 0;
-      min-width: 420px;
+      min-width: 0;
+      width: 100%;
+      max-width: min(460px, 92vw);
       max-height: 460px;
       overflow-y: auto;
       background: #ffffff;
@@ -507,21 +554,24 @@ export function renderAppShell(
     <!-- Desktop & Mobile Sidebar -->
     <aside class="mx-sidebar" id="mxSidebar" aria-label="Main Navigation">
       <div class="mx-sidebar-brand">
-        <div style="display: flex; align-items: center; gap: 0.75rem; width: 100%;">
-          <div style="width: 34px; height: 34px; border-radius: 8px; background: linear-gradient(135deg, #15966A 0%, #123C32 100%); display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,0.25); flex-shrink: 0;">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/>
-              <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>
+        <div style="display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 0.5rem;">
+          <div style="display: flex; align-items: center; gap: 0.75rem; flex: 1; min-width: 0;">
+            <img src="/assets/logo.png" alt="Madox Logo" style="height: 36px; width: 36px; object-fit: contain; border-radius: 8px; background: #ffffff; padding: 2px; box-shadow: 0 2px 6px rgba(0,0,0,0.25); flex-shrink: 0;">
+            <div style="line-height: 1.15; overflow: hidden;">
+              <div style="font-weight: 800; font-size: 1.05rem; letter-spacing: -0.01em; color: #FFFFFF; white-space: nowrap;">
+                MADOX <span style="color: #D9A441; font-weight: 700;">AGRI</span>
+              </div>
+              <div style="font-size: 0.625rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: #98A2B3; white-space: nowrap;">
+                Transaction Platform
+              </div>
+            </div>
+          </div>
+          <button type="button" class="mx-sidebar-close-btn" onclick="toggleSidebar()" aria-label="Close navigation" title="Close menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
             </svg>
-          </div>
-          <div style="line-height: 1.15;">
-            <div style="font-weight: 800; font-size: 1.05rem; letter-spacing: -0.01em; color: #FFFFFF;">
-              MADOX <span style="color: #D9A441; font-weight: 700;">AGRI</span>
-            </div>
-            <div style="font-size: 0.625rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: #98A2B3;">
-              Transaction Platform
-            </div>
-          </div>
+          </button>
         </div>
       </div>
 
@@ -530,18 +580,18 @@ export function renderAppShell(
       </nav>
 
       <div class="mx-sidebar-footer">
-        <div style="display: flex; align-items: center; gap: 0.6rem; overflow: hidden;">
+        <a href="/profile" style="display: flex; align-items: center; gap: 0.6rem; overflow: hidden; text-decoration: none; color: inherit; cursor: pointer; flex: 1;" title="View Your Profile &amp; Settings">
           <div class="mx-user-avatar" style="background-color: var(--mx-brand-accent); width: 30px; height: 30px; font-size: 0.75rem; font-weight: 700;">
             ${userInitials}
           </div>
           <div style="line-height: 1.2; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">
             <div style="font-weight: 700; color: #ffffff; font-size: 0.8125rem;">${displayName}</div>
-            <div style="font-size: 0.6875rem; color: #98A2B3; font-weight: 500; text-transform: uppercase;">${isPersonalSidebar ? 'Personal Account' : (isOrganizationSidebar ? 'Organization' : (isVendorSidebar ? 'Vendor' : activeRoleLabel))}</div>
+            <div style="font-size: 0.6875rem; color: #98A2B3; font-weight: 500; text-transform: uppercase;">${isFarmer ? 'Farmer Account' : (isPersonalSidebar ? 'Personal Account' : (isOrganizationSidebar ? 'Organization' : (isVendorSidebar ? 'Vendor' : activeRoleLabel)))}</div>
           </div>
-        </div>
-        <button type="button" onclick="handleLogout()" class="mx-btn mx-btn-ghost mx-btn-icon-only" aria-label="Sign out" style="color: #cbd5e1;">
+        </a>
+        <a href="/logout" onclick="handleLogout(event)" class="mx-btn mx-btn-ghost mx-btn-icon-only" aria-label="Sign out" title="Sign out" style="color: #cbd5e1; text-decoration: none; display: inline-flex; align-items: center; justify-content: center;">
           ${renderIcon('logout', { size: 16 })}
-        </button>
+        </a>
       </div>
     </aside>
 
@@ -565,141 +615,52 @@ export function renderAppShell(
           </div>
         </div>
 
-        <div class="mx-topbar-actions" style="display: flex; align-items: center; gap: 1.35rem;">
-          <!-- 1. Notification Bell with Popover -->
-          <div class="mx-notif-popover-wrapper" style="position: relative; display: inline-flex; align-items: center;">
-            <button type="button" id="topbar-notif-btn" onclick="toggleNotificationPopover(event)" title="Notifications" aria-label="Notifications" style="position: relative; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: none; padding: 0; color: #5C2E2E; cursor: pointer;">
+        <div class="mx-topbar-actions" style="display: flex; align-items: center; gap: 0.85rem;">
+          <!-- 1. Notification Center & Popover -->
+          <div style="position: relative;">
+            <a href="/notifications" id="topbar-notif-btn" title="Notification Center" aria-label="Notifications" style="position: relative; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: none; padding: 0.45rem; color: #5C2E2E; text-decoration: none; border-radius: 8px; transition: color 0.15s ease;">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
                 <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
               </svg>
-              <span id="topbarNotifBadge" style="position: absolute; top: -6px; right: -7px; background: #DC2626; color: #ffffff; font-size: 0.65rem; font-weight: 700; width: 17px; height: 17px; border-radius: 50%; display: none; align-items: center; justify-content: center; line-height: 1;">0</span>
-            </button>
-
-            <!-- Notifications Dropdown Popover -->
-            <div id="madoxNotificationPopover" class="mx-notif-popover" style="display: none; position: absolute; right: -120px; top: calc(100% + 14px); width: 380px; max-width: 92vw; background: #FAF7F2; border: 1px solid #EAE5DC; border-radius: 12px; box-shadow: 0 12px 36px rgba(0,0,0,0.14); z-index: 10001; overflow: hidden; font-family: var(--mx-font-sans, inherit);">
-              <!-- Popover Header -->
-              <div class="mx-notif-popover-header" style="display: flex; align-items: center; justify-content: space-between; padding: 0.85rem 1.15rem; border-bottom: 1px solid #EAE5DC; background: #FAF7F2;">
-                <span class="mx-notif-popover-title" style="font-size: 1.05rem; font-weight: 700; color: #4A2E2B; letter-spacing: -0.01em;">Notifications</span>
-                <button type="button" id="markAllReadBtn" onclick="markAllNotificationsRead(event)" class="mx-btn-mark-read" style="background: #C6F6D5; border: none; border-radius: 8px; padding: 0.35rem 0.75rem; display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; font-weight: 600; color: #065F46; cursor: pointer; transition: all 0.15s ease;">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#065F46" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="20 6 9 17 4 12"/>
-                  </svg>
-                  <span>Mark all read</span>
-                </button>
+              <span id="topbarNotifBadge" style="position: absolute; top: -2px; right: -2px; background: #DC2626; color: #ffffff; font-size: 0.65rem; font-weight: 700; width: 17px; height: 17px; border-radius: 50%; display: none; align-items: center; justify-content: center; line-height: 1;">0</span>
+            </a>
+            <div id="madoxNotificationPopover" class="mx-notif-popover" style="display: none; position: absolute; right: 0; top: 100%; margin-top: 8px; width: 340px; background: #ffffff; border: 1px solid #E2E8F0; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); z-index: 1000; overflow: hidden;">
+              <div class="mx-notif-popover-header" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid #F1F5F9; background: #FAFAFA;">
+                <h4 class="mx-notif-popover-title" style="margin: 0; font-size: 0.95rem; font-weight: 700; color: #1E293B;">Notifications</h4>
+                <button type="button" id="markAllReadBtn" onclick="markAllNotificationsAsRead(event)" style="background: none; border: none; color: #0284C7; font-size: 0.8rem; font-weight: 600; cursor: pointer; padding: 0;">Mark all read</button>
               </div>
-
-              <!-- Notification Items List -->
-              <div id="madoxNotificationList" style="max-height: 380px; overflow-y: auto; background: #FAF7F2;">
-                <!-- Default clean empty state (No messages until admin or system sends real notification) -->
-                <div id="madoxNotifEmptyState" style="padding: 2.25rem 1.25rem; text-align: center; color: #796565;">
-                  <div style="width: 44px; height: 44px; border-radius: 50%; background: rgba(92, 46, 46, 0.08); color: #5C2E2E; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 0.75rem;">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
-                      <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
-                    </svg>
-                  </div>
-                  <div style="font-weight: 700; font-size: 0.95rem; color: #4A2E2B; margin-bottom: 0.25rem;">No notifications yet</div>
-                  <div style="font-size: 0.8rem; line-height: 1.45; color: #796565;">You're all caught up! New updates from platform administrators will appear here.</div>
+              <div id="madoxNotificationList" style="max-height: 360px; overflow-y: auto; padding: 8px 12px;">
+                <div class="mx-notif-empty" style="text-align: center; padding: 24px 12px; color: #64748B;">
+                  <p style="font-weight: 600; margin-bottom: 4px;">No notifications yet</p>
+                  <p style="font-size: 0.85rem; margin: 0;">You're all caught up!</p>
                 </div>
               </div>
-
-              <!-- Footer with link to full notification center -->
-              <div style="padding: 0.65rem 1.15rem; text-align: center; border-top: 1px solid #EAE5DC; background: #FAF7F2;">
-                <a href="/notifications" style="font-size: 0.82rem; font-weight: 600; color: #5C2E2E; text-decoration: none;">View All Notifications &rarr;</a>
+              <div style="border-top: 1px solid #F1F5F9; padding: 8px 16px; text-align: center; background: #FAFAFA;">
+                <a href="/notifications" style="font-size: 0.85rem; color: #5C2E2E; font-weight: 600; text-decoration: none;">View All in Notification Center &rarr;</a>
               </div>
             </div>
           </div>
 
-          <!-- 2. Language Selector (Globe icon) -->
-          <div class="mx-lang-dropdown-wrapper" style="position: relative; display: inline-flex; align-items: center;">
-            <button type="button" onclick="toggleLangDropdown(event)" title="Change Language" aria-label="Change Language" style="background: transparent; border: none; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: #5C2E2E; cursor: pointer; gap: 4px;">
-              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="10"/>
-                <line x1="2" y1="12" x2="22" y2="12"/>
-                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
-              </svg>
-              <span id="mxActiveLangLabel" style="font-size: 0.8rem; font-weight: 700; text-transform: uppercase;">EN</span>
-            </button>
-            <div id="madoxLangMenu" style="display: none; position: absolute; right: 0; top: calc(100% + 10px); background: #ffffff; border: 1px solid var(--mx-border); border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.12); width: 160px; z-index: 10000; padding: 4px;">
-              <a href="javascript:void(0)" onclick="selectAppLanguage('en')" style="display: flex; justify-content: space-between; padding: 0.5rem 0.75rem; color: #1e293b; text-decoration: none; font-size: 0.85rem; border-radius: 4px; font-weight: 600;"><span>English</span> <span style="color: #64748b; font-size: 0.75rem;">EN</span></a>
-              <a href="javascript:void(0)" onclick="selectAppLanguage('ha')" style="display: flex; justify-content: space-between; padding: 0.5rem 0.75rem; color: #1e293b; text-decoration: none; font-size: 0.85rem; border-radius: 4px; font-weight: 600;"><span>Hausa</span> <span style="color: #64748b; font-size: 0.75rem;">HA</span></a>
-              <a href="javascript:void(0)" onclick="selectAppLanguage('yo')" style="display: flex; justify-content: space-between; padding: 0.5rem 0.75rem; color: #1e293b; text-decoration: none; font-size: 0.85rem; border-radius: 4px; font-weight: 600;"><span>Yorùbá</span> <span style="color: #64748b; font-size: 0.75rem;">YO</span></a>
-              <a href="javascript:void(0)" onclick="selectAppLanguage('ig')" style="display: flex; justify-content: space-between; padding: 0.5rem 0.75rem; color: #1e293b; text-decoration: none; font-size: 0.85rem; border-radius: 4px; font-weight: 600;"><span>Igbo</span> <span style="color: #64748b; font-size: 0.75rem;">IG</span></a>
-            </div>
-          </div>
-
-          <!-- 3. Dark Mode Toggle Pill -->
-          <button type="button" id="themeToggleBtn" onclick="toggleAppTheme()" title="Switch to dark mode" aria-label="Switch to dark mode" style="background: #C6F6D5; border: none; border-radius: 8px; padding: 0.35rem 0.85rem; display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.92rem; font-weight: 600; color: #065F46; cursor: pointer; transition: all 0.15s ease;">
-            <span id="themeToggleIcon" style="display: inline-flex; align-items: center;">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#065F46" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
-              </svg>
-            </span>
-            <span id="themeToggleText">Dark</span>
-          </button>
-
-          <!-- 4. Help Link -->
-          <a href="/support" title="Help Desk &amp; Customer Care" aria-label="Help" style="display: inline-flex; align-items: center; gap: 0.4rem; text-decoration: none; color: #5C2E2E; font-size: 0.92rem; font-weight: 500;">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <!-- 2. Direct View Profile Navigation Link -->
+          <a href="/profile" id="topbarViewProfileLink" class="mx-topbar-profile-btn" title="View Profile &amp; Settings" aria-label="View Profile" style="display: inline-flex; align-items: center; gap: 0.5rem; text-decoration: none; color: #5C2E2E; font-size: 0.92rem; font-weight: 600; padding: 0.45rem 0.95rem; border-radius: 8px; border: 1.5px solid #CBD5E1; background: #ffffff; transition: all 0.15s ease; box-shadow: 0 1px 2px rgba(0,0,0,0.05);">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="10"/>
-              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
-              <line x1="12" y1="17" x2="12.01" y2="17"/>
+              <circle cx="12" cy="10" r="3"/>
+              <path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/>
             </svg>
-            <span>Help</span>
+            <span>View Profile</span>
           </a>
 
-          <!-- 5. Account Menu Dropdown -->
-          <div class="mx-account-menu-wrapper" style="position: relative; display: inline-flex; align-items: center;">
-            <button type="button" id="topbarAccountMenuBtn" onclick="toggleAccountMenu(event)" title="Account Menu" aria-label="Account Menu" style="background: transparent; border: none; padding: 0; display: inline-flex; align-items: center; gap: 0.4rem; color: #5C2E2E; font-size: 0.92rem; font-weight: 600; cursor: pointer;">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="10"/>
-                <circle cx="12" cy="10" r="3"/>
-                <path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/>
-              </svg>
-              <span>Account</span>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-            </button>
-            <div id="madoxAccountMenu" style="display: none; position: absolute; right: 0; top: calc(100% + 10px); background: #ffffff; border: 1px solid var(--mx-border); border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,0.15); width: 230px; z-index: 10001; padding: 6px; font-family: var(--mx-font-sans, inherit);">
-              <div style="padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--mx-border); margin-bottom: 4px;">
-                <div style="font-weight: 700; font-size: 0.88rem; color: var(--mx-text-heading);">${displayName}</div>
-                <div style="font-size: 0.75rem; color: var(--mx-text-muted);">${escapeHtml(rawUser.email || '')}</div>
-              </div>
-              <a href="/profile" style="display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; color: #1e293b; text-decoration: none; font-size: 0.85rem; border-radius: 6px; font-weight: 500;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='transparent'">
-                ${renderIcon('user', { size: 16 })}
-                <span>Profile &amp; KYC</span>
-              </a>
-              <a href="javascript:void(0)" onclick="promptAppChangePassword()" style="display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; color: #1e293b; text-decoration: none; font-size: 0.85rem; border-radius: 6px; font-weight: 500;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='transparent'">
-                ${renderIcon('lock', { size: 16 })}
-                <span>Change Password</span>
-              </a>
-              <a href="javascript:void(0)" onclick="toggleNotificationPopover(event); toggleAccountMenu(event);" style="display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; color: #1e293b; text-decoration: none; font-size: 0.85rem; border-radius: 6px; font-weight: 500;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='transparent'">
-                ${renderIcon('bell', { size: 16 })}
-                <span>Notifications</span>
-              </a>
-              <a href="javascript:void(0)" onclick="toggleLangDropdown(event); toggleAccountMenu(event);" style="display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; color: #1e293b; text-decoration: none; font-size: 0.85rem; border-radius: 6px; font-weight: 500;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='transparent'">
-                ${renderIcon('globe', { size: 16 })}
-                <span>Change Language</span>
-              </a>
-              <a href="javascript:void(0)" onclick="toggleAppTheme();" style="display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; color: #1e293b; text-decoration: none; font-size: 0.85rem; border-radius: 6px; font-weight: 500;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='transparent'">
-                ${renderIcon('sun', { size: 16 })}
-                <span>Dark / Light Mode</span>
-              </a>
-              <a href="/support" style="display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; color: #1e293b; text-decoration: none; font-size: 0.85rem; border-radius: 6px; font-weight: 500;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='transparent'">
-                ${renderIcon('phone', { size: 16 })}
-                <span>Help</span>
-              </a>
-              <div style="border-top: 1px solid var(--mx-border); margin: 4px 0;"></div>
-              <a href="javascript:void(0)" onclick="handleLogout()" style="display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; color: #475569; text-decoration: none; font-size: 0.85rem; border-radius: 6px; font-weight: 600;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='transparent'">
-                ${renderIcon('logout', { size: 16 })}
-                <span>Sign Out</span>
-              </a>
-              <a href="javascript:void(0)" onclick="handleLogoutAll()" style="display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; color: #dc2626; text-decoration: none; font-size: 0.85rem; border-radius: 6px; font-weight: 600;" onmouseover="this.style.background='#fef2f2'" onmouseout="this.style.background='transparent'">
-                ${renderIcon('logout', { size: 16 })}
-                <span>Sign Out of All Devices</span>
-              </a>
-            </div>
-          </div>
+          <!-- 3. Direct Sign Out Button -->
+          <a href="/logout" onclick="handleLogout(event)" class="mx-topbar-logout-btn" title="Sign Out" aria-label="Sign Out" style="background: transparent; border: none; padding: 0.45rem 0.65rem; color: #64748B; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.88rem; font-weight: 500; border-radius: 6px; transition: color 0.15s ease;">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+              <polyline points="16 17 21 12 16 7"/>
+              <line x1="21" y1="12" x2="9" y2="12"/>
+            </svg>
+            <span>Sign Out</span>
+          </a>
         </div>
       </header>
 
@@ -711,77 +672,133 @@ export function renderAppShell(
     </div>
   </div>
 
-  <!-- Global Floating "Need Help?" Button -->
-  <button type="button" id="globalNeedHelpFab" onclick="openNeedHelpModal()" title="Need Help? Raise a Complaint" style="position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 880; display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.65rem 1.15rem; border-radius: 9999px; background: #047857; color: #ffffff; font-weight: 700; font-size: 0.9rem; border: none; cursor: pointer; box-shadow: 0 10px 25px -5px rgba(4, 120, 87, 0.45); transition: transform 0.15s ease;" onmouseover="this.style.transform='scale(1.04)'" onmouseout="this.style.transform='scale(1)'">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+  <!-- Global Floating "Ask AI" Button (Redirects to Dedicated Platform AI Chat) -->
+  <button type="button" id="globalAskAiFab" onclick="window.location.href='/chat'" title="Ask AI — Platform Guidance &amp; Assistant" style="${props.activeNavId === 'chat' ? 'display: none !important;' : ''} position: fixed; bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px)); right: calc(1.25rem + env(safe-area-inset-right, 0px)); z-index: 880; display: inline-flex; align-items: center; gap: 0.55rem; padding: 0.7rem 1.25rem; border-radius: 9999px; background: linear-gradient(135deg, #047857 0%, #065F46 100%); color: #ffffff; font-weight: 700; font-size: 0.92rem; border: none; cursor: pointer; box-shadow: 0 10px 25px -5px rgba(4, 120, 87, 0.45); transition: transform 0.15s ease, box-shadow 0.15s ease;" onmouseover="this.style.transform='scale(1.05)'; this.style.boxShadow='0 14px 28px -4px rgba(4, 120, 87, 0.55)'" onmouseout="this.style.transform='scale(1)'; this.style.boxShadow='0 10px 25px -5px rgba(4, 120, 87, 0.45)'">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
+      <path d="M5 3v4"/>
+      <path d="M19 17v4"/>
+      <path d="M3 5h4"/>
+      <path d="M17 19h4"/>
     </svg>
-    <span>Need help?</span>
+    <span>Ask AI</span>
   </button>
+  <button type="button" id="globalNeedHelpFab" onclick="window.location.href='/chat'" style="display:none;" aria-hidden="true"></button>
 
-  <!-- Universal Need Help / Raise Complaint Modal -->
-  <div id="needHelpModal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); z-index: 10002; align-items: center; justify-content: center; padding: 1rem;" onclick="if(event.target===this) closeNeedHelpModal()">
-    <div style="background: var(--mx-surface, #ffffff); border-radius: 12px; max-width: 520px; width: 100%; padding: 1.5rem; box-shadow: 0 20px 30px -5px rgba(0,0,0,0.25); max-height: 90vh; overflow-y: auto;">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; border-bottom: 1px solid var(--mx-border, #E2E8F0); padding-bottom: 0.75rem;">
-        <div style="display: flex; align-items: center; gap: 0.5rem;">
-          <div style="width: 32px; height: 32px; border-radius: 50%; background: rgba(4, 120, 87, 0.1); color: #047857; display: flex; align-items: center; justify-content: center;">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+  <!-- Universal Ask AI & Support Modal -->
+  <div id="askAiModal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); z-index: 10002; align-items: center; justify-content: center; padding: 1rem; backdrop-filter: blur(2px);" onclick="if(event.target===this) closeAskAiModal()">
+    <div style="background: var(--mx-surface, #ffffff); border-radius: 14px; max-width: 600px; width: 100%; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.3); max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--mx-border, #E2E8F0);">
+      
+      <!-- Modal Header -->
+      <div style="padding: 1rem 1.25rem; background: #065F46; color: #ffffff; display: flex; align-items: center; justify-content: space-between;">
+        <div style="display: flex; align-items: center; gap: 0.65rem;">
+          <div style="width: 34px; height: 34px; border-radius: 50%; background: rgba(255,255,255,0.2); display: flex; align-items: center; justify-content: center; color: #ffffff;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
+              <path d="M5 3v4"/>
+              <path d="M19 17v4"/>
             </svg>
           </div>
-          <h3 style="margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--mx-text-heading, #1e293b);">Need Help? Raise a Complaint</h3>
-        </div>
-        <button type="button" class="mx-btn mx-btn-secondary mx-btn-sm" onclick="closeNeedHelpModal()" style="padding: 0.25rem 0.6rem;">&times;</button>
-      </div>
-
-      <p style="font-size: 0.85rem; color: var(--mx-text-muted, #64748b); margin: 0 0 1rem 0; line-height: 1.45;">
-        Our dedicated Madox customer support desk is ready to resolve your request. Fill in the details below to submit your complaint or inquiry.
-      </p>
-
-      <form id="needHelpForm" onsubmit="submitNeedHelpComplaint(event)" style="display: flex; flex-direction: column; gap: 0.85rem;">
-        <div>
-          <label for="nhCategory" style="display: block; font-weight: 600; margin-bottom: 0.35rem; font-size: 0.85rem;">Complaint / Need Category *</label>
-          <select id="nhCategory" class="mx-input" required style="width: 100%;">
-            <option value="GENERAL_INQUIRY">General Platform Inquiry / Guidance</option>
-            <option value="PAYMENT_ESCROW">Payment, Wallet Funding &amp; Escrow Transfer</option>
-            <option value="ORDER_FULFILLMENT">Customer Order, Shipment &amp; Logistics</option>
-            <option value="COMMODITY_PRICING">Commodity Lots, Quality &amp; Warehouse Intake</option>
-            <option value="ACCOUNT_PROFILE">Account Settings, Transaction PIN &amp; KYC</option>
-            <option value="OTHER">Other Issue / Feedback</option>
-          </select>
-        </div>
-
-        <div>
-          <label for="nhSubject" style="display: block; font-weight: 600; margin-bottom: 0.35rem; font-size: 0.85rem;">Subject / Brief Summary *</label>
-          <input type="text" id="nhSubject" class="mx-input" placeholder="e.g. Wallet deposit not reflecting" required style="width: 100%;" />
-        </div>
-
-        <div>
-          <label for="nhPriority" style="display: block; font-weight: 600; margin-bottom: 0.35rem; font-size: 0.85rem;">Urgency / Priority</label>
-          <select id="nhPriority" class="mx-input" style="width: 100%;">
-            <option value="NORMAL">Normal (Standard assistance)</option>
-            <option value="HIGH">High (Urgent trade or payment issue)</option>
-            <option value="URGENT">Critical / Urgent</option>
-          </select>
-        </div>
-
-        <div>
-          <label for="nhDescription" style="display: block; font-weight: 600; margin-bottom: 0.35rem; font-size: 0.85rem;">Complaint Details / What happened? *</label>
-          <textarea id="nhDescription" class="mx-input" rows="4" placeholder="Describe the issue, transaction reference, or any details to help us assist you..." required style="width: 100%; resize: vertical;"></textarea>
-        </div>
-
-        <div id="needHelpStatusMsg" style="display: none; padding: 0.65rem 0.85rem; border-radius: 6px; font-size: 0.85rem;"></div>
-
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
-          <a href="/support" style="font-size: 0.825rem; color: #047857; text-decoration: none; font-weight: 600;">View Support Dashboard &rarr;</a>
-          <div style="display: flex; gap: 0.5rem; margin-left: auto;">
-            <button type="button" class="mx-btn mx-btn-secondary" onclick="closeNeedHelpModal()">Cancel</button>
-            <button type="submit" id="btnSubmitNeedHelp" class="mx-btn mx-btn-primary">Submit Complaint</button>
+          <div>
+            <div style="display: flex; align-items: center; gap: 0.45rem;">
+              <h3 style="margin: 0; font-size: 1.1rem; font-weight: 700; color: #ffffff; letter-spacing: -0.01em;">Ask AI Platform Assistant</h3>
+              <span id="askAiRoleBadge" style="background: rgba(255,255,255,0.25); color: #ffffff; font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 9999px; text-transform: uppercase;">MAIP AI</span>
+            </div>
+            <div style="font-size: 0.78rem; color: rgba(255,255,255,0.85); margin-top: 2px;">Smart navigation, trade guidance &amp; order assistant</div>
           </div>
         </div>
-      </form>
+        <div style="display: flex; align-items: center; gap: 0.5rem;">
+          <button type="button" id="askAiViewToggleBtn" onclick="toggleAskAiModalView()" title="Switch between Ask AI &amp; Support Ticket" style="background: rgba(255,255,255,0.18); border: none; color: #ffffff; border-radius: 6px; padding: 0.35rem 0.75rem; font-size: 0.8rem; font-weight: 600; cursor: pointer; transition: background 0.15s ease;">Raise Ticket</button>
+          <button type="button" onclick="closeAskAiModal()" style="background: transparent; border: none; color: #ffffff; font-size: 1.5rem; line-height: 1; cursor: pointer; padding: 0 0.35rem;" aria-label="Close">&times;</button>
+        </div>
+      </div>
+
+      <!-- View 1: AI Chat Assistant View -->
+      <div id="askAiChatView" style="display: flex; flex-direction: column; flex: 1; height: 470px; max-height: calc(90vh - 120px);">
+        <!-- Messages Scroll Area -->
+        <div id="askAiChatMessages" style="flex: 1; overflow-y: auto; padding: 1.15rem; display: flex; flex-direction: column; gap: 0.85rem; background: var(--mx-surface, #ffffff);">
+          <!-- Greeting Bubble -->
+          <div style="display: flex; gap: 0.65rem; align-items: flex-start;">
+            <div style="width: 30px; height: 30px; border-radius: 50%; background: #047857; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 700; flex-shrink: 0;">AI</div>
+            <div style="background: #F0FDF4; border: 1px solid #DCFCE7; border-radius: 10px; padding: 0.8rem 1rem; font-size: 0.875rem; color: #166534; line-height: 1.5; max-width: 90%;">
+              <p style="margin: 0 0 0.4rem 0; font-weight: 700; color: #14532D;">Welcome to Madox Platform Assistant!</p>
+              <p style="margin: 0;">I can help guide you through navigation, orders, payments, wallet funding, and role-specific workflows. Choose a quick question below or ask me anything.</p>
+            </div>
+          </div>
+
+          <!-- Quick Suggestion Chips -->
+          <div id="askAiQuickChips" style="display: flex; flex-wrap: wrap; gap: 0.45rem; padding-left: 2.5rem;">
+            <button type="button" class="mx-suggestion-chip" onclick="handleChipClick('Where do I find my orders and their status?')" style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 9999px; padding: 0.3rem 0.75rem; font-size: 0.78rem; font-weight: 600; color: #334155; cursor: pointer; transition: all 0.15s ease;">📦 Track My Orders</button>
+            <button type="button" class="mx-suggestion-chip" onclick="handleChipClick('How do I fund my wallet and how does Escrow work?')" style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 9999px; padding: 0.3rem 0.75rem; font-size: 0.78rem; font-weight: 600; color: #334155; cursor: pointer; transition: all 0.15s ease;">💳 Funding &amp; Escrow</button>
+            <button type="button" class="mx-suggestion-chip" onclick="handleChipClick('How do I browse commodities and place an order?')" style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 9999px; padding: 0.3rem 0.75rem; font-size: 0.78rem; font-weight: 600; color: #334155; cursor: pointer; transition: all 0.15s ease;">🌾 Marketplace Procurement</button>
+            <button type="button" class="mx-suggestion-chip" onclick="handleChipClick('Where are my account settings and security PIN?')" style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 9999px; padding: 0.3rem 0.75rem; font-size: 0.78rem; font-weight: 600; color: #334155; cursor: pointer; transition: all 0.15s ease;">⚙️ Account &amp; Settings</button>
+          </div>
+        </div>
+
+        <!-- Chat Input Form -->
+        <form id="askAiChatForm" onsubmit="handleAskAiSubmit(event)" style="padding: 0.75rem 1rem; border-top: 1px solid var(--mx-border, #E2E8F0); background: #FAF7F2; display: flex; gap: 0.5rem; align-items: center; margin: 0;">
+          <input type="text" id="askAiInput" class="mx-input" placeholder="Ask anything about MAIP, orders, wallet, navigation..." autocomplete="off" style="flex: 1; padding: 0.6rem 0.85rem; font-size: 0.88rem; border-radius: 8px;" />
+          <button type="submit" id="askAiSendBtn" class="mx-btn mx-btn-primary" style="display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.6rem 1.15rem; font-weight: 700; border-radius: 8px;">
+            <span>Send</span>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          </button>
+        </form>
+      </div>
+
+      <!-- View 2: Formal Support Ticket / Complaint Form (Integrated) -->
+      <div id="askAiTicketView" style="display: none; padding: 1.25rem; overflow-y: auto; max-height: calc(90vh - 120px);">
+        <div style="margin-bottom: 0.85rem;">
+          <h4 style="margin: 0 0 0.25rem 0; font-size: 1rem; font-weight: 700; color: var(--mx-text-heading);">Submit Support Ticket / Complaint</h4>
+          <p style="margin: 0; font-size: 0.825rem; color: var(--mx-text-muted);">Our customer care team reviews all complaints and operational requests.</p>
+        </div>
+
+        <form id="needHelpForm" onsubmit="submitNeedHelpComplaint(event)" style="display: flex; flex-direction: column; gap: 0.85rem;">
+          <div>
+            <label for="nhCategory" style="display: block; font-weight: 600; margin-bottom: 0.35rem; font-size: 0.85rem;">Complaint / Need Category *</label>
+            <select id="nhCategory" class="mx-input" required style="width: 100%;">
+              <option value="GENERAL_INQUIRY">General Platform Inquiry / Guidance</option>
+              <option value="PAYMENT_ESCROW">Payment, Wallet Funding &amp; Escrow Transfer</option>
+              <option value="ORDER_FULFILLMENT">Customer Order, Shipment &amp; Logistics</option>
+              <option value="COMMODITY_PRICING">Commodity Lots, Quality &amp; Warehouse Intake</option>
+              <option value="ACCOUNT_PROFILE">Account Settings, Transaction PIN &amp; KYC</option>
+              <option value="OTHER">Other Issue / Feedback</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="nhSubject" style="display: block; font-weight: 600; margin-bottom: 0.35rem; font-size: 0.85rem;">Subject / Brief Summary *</label>
+            <input type="text" id="nhSubject" class="mx-input" placeholder="e.g. Wallet deposit not reflecting" required style="width: 100%;" />
+          </div>
+
+          <div>
+            <label for="nhPriority" style="display: block; font-weight: 600; margin-bottom: 0.35rem; font-size: 0.85rem;">Urgency / Priority</label>
+            <select id="nhPriority" class="mx-input" style="width: 100%;">
+              <option value="NORMAL">Normal (Standard assistance)</option>
+              <option value="HIGH">High (Urgent trade or payment issue)</option>
+              <option value="URGENT">Critical / Urgent</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="nhDescription" style="display: block; font-weight: 600; margin-bottom: 0.35rem; font-size: 0.85rem;">Complaint Details / What happened? *</label>
+            <textarea id="nhDescription" class="mx-input" rows="3" placeholder="Describe the issue, transaction reference, or any details to help us assist you..." required style="width: 100%; resize: vertical;"></textarea>
+          </div>
+
+          <div id="needHelpStatusMsg" style="display: none; padding: 0.65rem 0.85rem; border-radius: 6px; font-size: 0.85rem;"></div>
+
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
+            <button type="button" class="mx-btn mx-btn-secondary" onclick="toggleAskAiModalView('chat')">&larr; Back to Ask AI</button>
+            <div style="display: flex; gap: 0.5rem; margin-left: auto;">
+              <button type="button" class="mx-btn mx-btn-secondary" onclick="closeAskAiModal()">Cancel</button>
+              <button type="submit" id="btnSubmitNeedHelp" class="mx-btn mx-btn-primary">Submit Ticket</button>
+            </div>
+          </div>
+        </form>
+      </div>
+
     </div>
   </div>
+  <div id="needHelpModal" style="display:none;" aria-hidden="true"></div>
 
   <!-- Global Design System Interactive Scripts -->
   <script>
@@ -950,14 +967,15 @@ export function renderAppShell(
       if (el) el.classList.add('open');
     }
 
-    async function handleLogout() {
-      const token = localStorage.getItem('matip_token');
+    window.handleLogout = async function(e) {
+      if (e && e.preventDefault) e.preventDefault();
       try {
+        const token = localStorage.getItem('matip_token');
         localStorage.removeItem('matip_token');
         sessionStorage.clear();
         document.cookie = 'matip_session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0;';
         document.cookie = 'matip_token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0;';
-        await fetch('/api/v1/auth/logout', {
+        fetch('/api/v1/auth/logout', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -965,36 +983,34 @@ export function renderAppShell(
           },
           body: JSON.stringify({ token: token || '' }),
           credentials: 'same-origin'
-        });
+        }).catch(function() {});
       } catch (err) {
         console.warn('Logout notice:', err);
-      } finally {
-        window.location.replace('/login?loggedOut=' + Date.now());
       }
-    }
+      window.location.href = '/logout?t=' + Date.now();
+    };
 
-    async function handleLogoutAll() {
-      if (!confirm('Are you sure you want to sign out of all active devices? You will need to log in again on all your devices.')) return;
-      const token = localStorage.getItem('matip_token');
+    window.handleLogoutAll = async function(e) {
+      if (e && e.preventDefault) e.preventDefault();
       try {
+        const token = localStorage.getItem('matip_token');
         localStorage.removeItem('matip_token');
         sessionStorage.clear();
         document.cookie = 'matip_session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0;';
         document.cookie = 'matip_token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0;';
-        await fetch('/api/v1/auth/logout-all', {
+        fetch('/api/v1/auth/logout-all', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             ...(token ? { 'Authorization': 'Bearer ' + token } : {})
           },
           credentials: 'same-origin'
-        });
+        }).catch(function() {});
       } catch (err) {
         console.warn('Logout-all notice:', err);
-      } finally {
-        window.location.replace('/login?loggedOutAll=' + Date.now());
       }
-    }
+      window.location.href = '/logout-all?t=' + Date.now();
+    };
 
     async function promptAppChangePassword() {
       const cur = prompt('Enter your current password:');
@@ -1015,12 +1031,15 @@ export function renderAppShell(
         });
         const data = await res.json();
         if (data.success) {
-          alert('Password successfully changed.');
+          if (window.showToast) window.showToast('Password successfully changed.');
+          else console.log('Password successfully changed.');
         } else {
-          alert('Error: ' + (data.error || 'Failed to update password.'));
+          if (window.showToast) window.showToast('Error: ' + (data.error || 'Failed to update password.'));
+          else console.log('Error: ' + (data.error || 'Failed to update password.'));
         }
       } catch (ex) {
-        alert('Network error: ' + ex.message);
+        if (window.showToast) window.showToast('Network error: ' + ex.message);
+        else console.log('Network error: ' + ex.message);
       }
     }
 
@@ -1042,6 +1061,31 @@ export function renderAppShell(
       if (popover) popover.style.display = 'none';
       const acctMenu = document.getElementById('madoxAccountMenu');
       if (acctMenu) acctMenu.style.display = 'none';
+    }
+
+    function openNotificationFromAccount(e) {
+      if (e) { e.stopPropagation(); e.preventDefault(); }
+      const acctMenu = document.getElementById('madoxAccountMenu');
+      if (acctMenu) acctMenu.style.display = 'none';
+      const langMenu = document.getElementById('madoxLangMenu');
+      if (langMenu) langMenu.style.display = 'none';
+      const popover = document.getElementById('madoxNotificationPopover');
+      if (popover) {
+        popover.style.display = 'block';
+        fetchNotifications();
+      }
+    }
+
+    function openLangFromAccount(e) {
+      if (e) { e.stopPropagation(); e.preventDefault(); }
+      const acctMenu = document.getElementById('madoxAccountMenu');
+      if (acctMenu) acctMenu.style.display = 'none';
+      const popover = document.getElementById('madoxNotificationPopover');
+      if (popover) popover.style.display = 'none';
+      const langMenu = document.getElementById('madoxLangMenu');
+      if (langMenu) {
+        langMenu.style.display = 'block';
+      }
     }
 
     function selectAppLanguage(langCode) {
@@ -1334,21 +1378,185 @@ export function renderAppShell(
       }
     }
 
-    // Need Help Modal Handlers
-    function openNeedHelpModal() {
-      const modal = document.getElementById('needHelpModal');
-      if (modal) {
-        modal.style.display = 'flex';
-        const subjInput = document.getElementById('nhSubject') || document.getElementById('helpTicketSubject');
-        if (subjInput) subjInput.focus();
+    // Ask AI Modal & Interactive Assistant Handlers
+    function openAskAiModal(targetView) {
+      if (targetView === 'ticket') {
+        window.location.href = '/support';
+        return;
+      }
+      window.location.href = '/chat';
+    }
+
+    function closeAskAiModal() {
+      const modal = document.getElementById('askAiModal');
+      if (modal) modal.style.display = 'none';
+      const alertEl = document.getElementById('needHelpStatusMsg');
+      if (alertEl) alertEl.style.display = 'none';
+    }
+
+    function toggleAskAiModalView(targetView) {
+      const chatView = document.getElementById('askAiChatView');
+      const ticketView = document.getElementById('askAiTicketView');
+      const toggleBtn = document.getElementById('askAiViewToggleBtn');
+      if (!chatView || !ticketView) return;
+
+      const shouldShowTicket = targetView === 'ticket' || (targetView === undefined && chatView.style.display !== 'none');
+      if (shouldShowTicket) {
+        chatView.style.display = 'none';
+        ticketView.style.display = 'block';
+        if (toggleBtn) toggleBtn.textContent = 'Ask AI Chat';
+      } else {
+        ticketView.style.display = 'none';
+        chatView.style.display = 'flex';
+        if (toggleBtn) toggleBtn.textContent = 'Raise Ticket';
+        const input = document.getElementById('askAiInput');
+        if (input) input.focus();
       }
     }
 
+    function openNeedHelpModal() {
+      openAskAiModal();
+      toggleAskAiModalView('ticket');
+    }
+
     function closeNeedHelpModal() {
-      const modal = document.getElementById('needHelpModal');
-      if (modal) modal.style.display = 'none';
-      const alertEl = document.getElementById('needHelpStatusMsg') || document.getElementById('helpTicketAlert');
-      if (alertEl) alertEl.style.display = 'none';
+      closeAskAiModal();
+    }
+
+    function renderAiMarkdown(text) {
+      if (!text) return '';
+      let safe = String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+      safe = safe.replace(/^### (.*$)/gim, '<strong style="display:block; margin: 0.5rem 0 0.25rem 0; font-size: 0.95rem; color: #1e293b;">$1</strong>');
+      safe = safe.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+      var bt = String.fromCharCode(96);
+      safe = safe.replace(new RegExp(bt + '([^' + bt + ']+)' + bt, 'g'), '<code style="background: rgba(0,0,0,0.06); padding: 1px 5px; border-radius: 4px; font-family: monospace; font-size: 0.85em;">$1</code>');
+      safe = safe.replace(/^\s*-\s+(.*$)/gim, '<div style="margin-left: 0.8rem; display: flex; align-items: flex-start; gap: 0.35rem;"><span style="color: #047857;">•</span> <span>$1</span></div>');
+      safe = safe.replace(/\n\n+/g, '<div style="height: 0.5rem;"></div>');
+      safe = safe.replace(/\n/g, '<br/>');
+      return safe;
+    }
+
+    function appendUserBubble(question) {
+      const chatContainer = document.getElementById('askAiChatMessages');
+      if (!chatContainer) return;
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'display: flex; justify-content: flex-end; align-items: flex-start; margin-left: 2rem;';
+      wrap.innerHTML = '<div style="background: #047857; color: #ffffff; border-radius: 12px 12px 2px 12px; padding: 0.65rem 0.95rem; font-size: 0.865rem; max-width: 85%; word-break: break-word;">' + escapeHtml(question) + '</div>';
+      chatContainer.appendChild(wrap);
+      chatContainer.scrollTop = chatContainer.scrollHeight;
+    }
+
+    function appendAiBubble(answer, links, needsSupport) {
+      const chatContainer = document.getElementById('askAiChatMessages');
+      if (!chatContainer) return;
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'display: flex; gap: 0.65rem; align-items: flex-start; margin-right: 1.5rem;';
+
+      let linksHtml = '';
+      if (Array.isArray(links) && links.length > 0) {
+        linksHtml = '<div style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.65rem; padding-top: 0.5rem; border-top: 1px solid rgba(0,0,0,0.06);">';
+        links.forEach(function(l) {
+          linksHtml += '<a href="' + escapeHtml(l.url) + '" style="background: #047857; color: #ffffff; text-decoration: none; padding: 0.25rem 0.65rem; border-radius: 6px; font-size: 0.76rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.25rem;">' + escapeHtml(l.label) + ' &rarr;</a>';
+        });
+        linksHtml += '</div>';
+      }
+
+      let supportPrompt = '';
+      if (needsSupport) {
+        supportPrompt = '<div style="margin-top: 0.6rem; padding: 0.5rem; background: #FEF3C7; border: 1px solid #FDE68A; border-radius: 6px; font-size: 0.78rem; color: #92400E; display: flex; justify-content: space-between; align-items: center;">' +
+          '<span>Need dedicated human assistance?</span>' +
+          '<button type="button" class="mx-btn mx-btn-sm mx-btn-primary" onclick="toggleAskAiModalView(\'ticket\')" style="font-size: 0.75rem; padding: 0.2rem 0.5rem;">Open Ticket</button>' +
+        '</div>';
+      }
+
+      wrap.innerHTML = '<div style="width: 28px; height: 28px; border-radius: 50%; background: #047857; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 700; flex-shrink: 0;">AI</div>' +
+        '<div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 2px 12px 12px 12px; padding: 0.75rem 0.95rem; font-size: 0.865rem; color: #334155; line-height: 1.5; max-width: 88%; word-break: break-word;">' +
+          renderAiMarkdown(answer) +
+          linksHtml +
+          supportPrompt +
+        '</div>';
+      chatContainer.appendChild(wrap);
+      chatContainer.scrollTop = chatContainer.scrollHeight;
+    }
+
+    async function sendAskAiMessage(question) {
+      const q = (question || '').trim();
+      if (!q) return;
+
+      appendUserBubble(q);
+
+      const input = document.getElementById('askAiInput');
+      if (input) input.value = '';
+
+      const sendBtn = document.getElementById('askAiSendBtn');
+      if (sendBtn) {
+        sendBtn.disabled = true;
+        sendBtn.innerHTML = '<span>...</span>';
+      }
+
+      const chatContainer = document.getElementById('askAiChatMessages');
+      const typingEl = document.createElement('div');
+      typingEl.id = 'askAiTypingIndicator';
+      typingEl.style.cssText = 'display: flex; gap: 0.65rem; align-items: center; color: #64748b; font-size: 0.8rem; font-style: italic;';
+      typingEl.innerHTML = '<div style="width: 28px; height: 28px; border-radius: 50%; background: rgba(4, 120, 87, 0.2); color: #047857; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 700;">AI</div><span>Ask AI is thinking...</span>';
+      if (chatContainer) {
+        chatContainer.appendChild(typingEl);
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+      }
+
+      try {
+        const token = localStorage.getItem('matip_token');
+        const res = await fetch('/api/v1/ai/ask', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+          },
+          body: JSON.stringify({
+            question: q,
+            currentPath: window.location.pathname
+          }),
+          credentials: 'same-origin'
+        });
+
+        const typing = document.getElementById('askAiTypingIndicator');
+        if (typing && typing.parentNode) typing.parentNode.removeChild(typing);
+
+        const data = await res.json().catch(function() { return {}; });
+
+        if (res.ok && data && data.answer) {
+          appendAiBubble(data.answer, data.suggestedLinks, data.needsHumanSupport);
+          if (data.role) {
+            const badge = document.getElementById('askAiRoleBadge');
+            if (badge) badge.textContent = data.role;
+          }
+        } else {
+          appendAiBubble(data.error || 'I encountered an issue retrieving that information. You can ask again or submit a support ticket.', [{ label: 'Customer Support', url: '/support' }], true);
+        }
+      } catch (err) {
+        const typing = document.getElementById('askAiTypingIndicator');
+        if (typing && typing.parentNode) typing.parentNode.removeChild(typing);
+        appendAiBubble('Could not reach the assistant server. Please check your internet connection or submit a support ticket.', [{ label: 'Customer Support', url: '/support' }], true);
+      } finally {
+        if (sendBtn) {
+          sendBtn.disabled = false;
+          sendBtn.innerHTML = '<span>Send</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>';
+        }
+      }
+    }
+
+    function handleChipClick(question) {
+      sendAskAiMessage(question);
+    }
+
+    function handleAskAiSubmit(e) {
+      if (e) e.preventDefault();
+      const input = document.getElementById('askAiInput');
+      if (input) sendAskAiMessage(input.value);
     }
 
     async function submitNeedHelpComplaint(e) {
@@ -1443,11 +1651,11 @@ export function renderAppShell(
         if (btn) {
           btn.title = 'Switch to light mode';
           btn.setAttribute('aria-label', 'Switch to light mode');
-          btn.style.background = '#334155';
+          btn.style.background = 'transparent';
           btn.style.color = '#F8FAFC';
         }
         if (icon) {
-          icon.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F8FAFC" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
+          icon.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
         }
         if (text) text.textContent = 'Light';
       } else {
@@ -1457,17 +1665,18 @@ export function renderAppShell(
         if (btn) {
           btn.title = 'Switch to dark mode';
           btn.setAttribute('aria-label', 'Switch to dark mode');
-          btn.style.background = '#C6F6D5';
-          btn.style.color = '#065F46';
+          btn.style.background = 'transparent';
+          btn.style.color = '#5C2E2E';
         }
         if (icon) {
-          icon.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#065F46" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
+          icon.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
         }
         if (text) text.textContent = 'Dark';
       }
     }
 
-    function toggleAppTheme() {
+    function toggleAppTheme(e) {
+      if (e) e.stopPropagation();
       const isDark = document.documentElement.getAttribute('data-theme') === 'dark' || document.documentElement.classList.contains('dark');
       applyAppTheme(isDark ? 'light' : 'dark');
     }
@@ -1477,6 +1686,8 @@ export function renderAppShell(
     window.applyAppTheme = applyAppTheme;
     window.toggleLangDropdown = toggleLangDropdown;
     window.toggleAccountMenu = toggleAccountMenu;
+    window.openNotificationFromAccount = openNotificationFromAccount;
+    window.openLangFromAccount = openLangFromAccount;
     window.selectAppLanguage = selectAppLanguage;
     window.handleLogout = handleLogout;
     window.handleLogoutAll = handleLogoutAll;
@@ -1487,6 +1698,12 @@ export function renderAppShell(
     window.deleteSingleNotif = deleteSingleNotif;
     window.markAllNotificationsRead = markAllNotificationsRead;
     window.fetchNotifications = fetchNotifications;
+    window.openAskAiModal = openAskAiModal;
+    window.closeAskAiModal = closeAskAiModal;
+    window.toggleAskAiModalView = toggleAskAiModalView;
+    window.handleChipClick = handleChipClick;
+    window.handleAskAiSubmit = handleAskAiSubmit;
+    window.sendAskAiMessage = sendAskAiMessage;
     window.openNeedHelpModal = openNeedHelpModal;
     window.closeNeedHelpModal = closeNeedHelpModal;
     window.submitNeedHelpComplaint = submitNeedHelpComplaint;

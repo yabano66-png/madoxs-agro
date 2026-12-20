@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type {
   Party, Person, Organization, OrganizationMember, Project, GeographicScope, ProjectMember,
-  ProjectParticipant, Participant, Farm, CropCycle, AgronomicActivity,
+  ProjectParticipant, Participant, Farm, FarmVerificationRecord, CropCycle, AgronomicActivity,
   HarvestEvent, FieldOfficer, FieldAssignment, FieldTask, FieldVisit, FieldSubmission, FieldAssessment,
   CommodityMaster, CommodityVariety, InspectionRecord, CommodityLot,
   LotLineageEntry, Warehouse, StorageBin, InventoryLedgerEntry,
@@ -48,6 +48,7 @@ import type {
 import type {
   UserAccount, OtpRecord, PasswordResetRecord, SessionToken, OrganizationInvitation, StaffAssignment
 } from '../types/auth-profile-dashboard.ts';
+import type { AuthSlideImage, SlideCategory } from '../types/slideshow.ts';
 import { getStaffRoleDetails } from '../types/auth-profile-dashboard.ts';
 import type {
   FeeRule, CommissionRule, SettlementObligation, FinancialLedgerEntry,
@@ -228,6 +229,7 @@ export class MatipRepository {
 
   // ── AGRICULTURE ────────────────────────────────────────────
   private farms = new Map<string, Farm>();
+  private farmVerifications = new Map<string, FarmVerificationRecord>();
   private fields = new Map<string, Field>();
   private cropCycles = new Map<string, CropCycle>();
   private agronomicActivities = new Map<string, AgronomicActivity>();
@@ -400,6 +402,9 @@ export class MatipRepository {
   private disasterRecoveryRunbooks = new Map<DisasterScenarioCode, DisasterRecoveryRunbook>();
   private recoveryObjectiveProfiles = new Map<string, RecoveryObjectiveProfile>();
 
+  // ── MODULE: AUTH & SHOWCASE SLIDESHOW ──
+  private authSlides = new Map<string, AuthSlideImage>();
+
   constructor(options?: { skipSeed?: boolean }) {
     if (!options?.skipSeed) {
       this.seedAuditAndSecurityMaster();
@@ -418,6 +423,7 @@ export class MatipRepository {
       this.seedNotificationsAndCommunicationsMaster();
       this.seedBackgroundJobsAndWorkflowsMaster();
       this.seedBackupAndDisasterRecoveryMaster();
+      this.seedSlideshowMaster();
     }
   }
 
@@ -1542,6 +1548,11 @@ export class MatipRepository {
             if (f && f.farmId) this.farms.set(f.farmId, f);
           }
         }
+        if (Array.isArray(parsed.farmVerifications)) {
+          for (const fv of parsed.farmVerifications) {
+            if (fv && fv.verificationId) this.farmVerifications.set(fv.verificationId, fv);
+          }
+        }
         if (Array.isArray(parsed.commodityLots)) {
           for (const lot of parsed.commodityLots) {
             if (lot && lot.lotId) this.commodityLots.set(lot.lotId, lot);
@@ -1594,6 +1605,7 @@ export class MatipRepository {
         walletTransfers: Array.from(this.walletTransfers.values()),
         marketplaceListings: Array.from(this.marketplaceListings.values()),
         farms: Array.from(this.farms.values()),
+        farmVerifications: Array.from(this.farmVerifications.values()),
         commodityLots: Array.from(this.commodityLots.values()),
         supportTickets: Array.from(this.supportTickets.values()),
         vendorEnrolledFarmers: (this as any).vendorEnrolledFarmers ? Array.from((this as any).vendorEnrolledFarmers.values()) : [],
@@ -1959,6 +1971,10 @@ export class MatipRepository {
     return list;
   }
 
+  public createSession(session: SessionToken): SessionToken {
+    return this.saveSession(session);
+  }
+
   public saveSession(session: SessionToken): SessionToken {
     this.sessions.set(session.token, session);
     this.flushRuntimePersistence();
@@ -2013,6 +2029,22 @@ export class MatipRepository {
     return this.getFarmsByParticipant(participantId);
   }
   public getAllFarms(): Farm[] { return Array.from(this.farms.values()); }
+
+  public saveFarmVerification(record: FarmVerificationRecord): FarmVerificationRecord {
+    this.farmVerifications.set(record.verificationId, record);
+    this.recordAudit('FarmVerification', record.verificationId, { action: 'SAVED', record });
+    this.flushRuntimePersistence();
+    return record;
+  }
+  public getFarmVerification(verificationId: string): FarmVerificationRecord | undefined {
+    return this.farmVerifications.get(verificationId);
+  }
+  public getFarmVerificationByUser(userId: string): FarmVerificationRecord | undefined {
+    return Array.from(this.farmVerifications.values()).find(fv => fv.userId === userId);
+  }
+  public listFarmVerifications(): FarmVerificationRecord[] {
+    return Array.from(this.farmVerifications.values());
+  }
 
   public saveField(field: Field): Field {
     this.fields.set(field.fieldId, field);
@@ -4047,6 +4079,76 @@ export class MatipRepository {
   }
 
   public seedOrdersMaster(): void {
+    if (!this.parties.has('pty_buyer_dangote')) {
+      this.parties.set('pty_buyer_dangote', {
+        partyId: 'pty_buyer_dangote',
+        partyType: 'ORGANIZATION',
+        legalName: 'Dangote Flour Mills Plc',
+        tradeName: 'Dangote Agro',
+        phoneNumber: '+234 803 111 2233',
+        email: 'logistics@dangote-mills.com',
+        kycTier: 'TIER_3_BIOMETRIC_LEGAL',
+        roles: ['BUYER'],
+        settlementAccount: {
+          bankCode: '058',
+          bankName: 'Guaranty Trust Bank',
+          accountNumber: '0123456789',
+          accountName: 'Dangote Flour Mills Plc',
+          currency: 'NGN',
+          isVerified: true
+        },
+        isActive: true,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z'
+      });
+    }
+    if (!this.parties.has('pty_buyer_nestle')) {
+      this.parties.set('pty_buyer_nestle', {
+        partyId: 'pty_buyer_nestle',
+        partyType: 'ORGANIZATION',
+        legalName: 'Nestle Nigeria Plc',
+        tradeName: 'Nestle Foods',
+        phoneNumber: '+234 802 999 8877',
+        email: 'procurement@ng.nestle.com',
+        kycTier: 'TIER_3_BIOMETRIC_LEGAL',
+        roles: ['BUYER'],
+        settlementAccount: {
+          bankCode: '011',
+          bankName: 'First Bank of Nigeria',
+          accountNumber: '1122334455',
+          accountName: 'Nestle Nigeria Plc',
+          currency: 'NGN',
+          isVerified: true
+        },
+        isActive: true,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z'
+      });
+    }
+    if (!this.parties.has('supplier_01')) {
+      this.parties.set('supplier_01', {
+        partyId: 'supplier_01',
+        partyType: 'ORGANIZATION',
+        legalName: 'Northern Grain Suppliers Co-op',
+        tradeName: 'Northern Grain Suppliers',
+        phoneNumber: '+234 805 555 4444',
+        email: 'orders@northerngrain.ng',
+        kycTier: 'TIER_3_BIOMETRIC_LEGAL',
+        roles: ['SUPPLIER'],
+        settlementAccount: {
+          bankCode: '057',
+          bankName: 'Zenith Bank',
+          accountNumber: '2233445566',
+          accountName: 'Northern Grain Suppliers',
+          currency: 'NGN',
+          isVerified: true
+        },
+        isActive: true,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z'
+      });
+    }
+
     const o1: Order = {
       orderId: 'ord_baseline_01',
       orderNumber: 'ORD-2026-10001',
@@ -4721,7 +4823,84 @@ export class MatipRepository {
     };
     this.saveCommissionRule(c2);
 
-    // 3. Baseline Settlement Obligation (Order ord_baseline_02: 18,225,000 NGN)
+    // 3. Baseline Settlement Obligations
+    const stl1: SettlementObligation = {
+      settlementId: 'stl_baseline_01',
+      settlementReference: 'STL-20261003-ORD1-001',
+      sourceType: 'MARKETPLACE_ORDER',
+      sourceId: 'ord_baseline_01',
+      orderNumber: 'ORD-2026-10001',
+      payerPartyId: 'pty_buyer_dangote',
+      beneficiaryPartyId: 'supplier_01',
+      beneficiaryName: 'Northern Grain Suppliers Co-op',
+      beneficiarySettlementAccount: {
+        channel: 'BANK_TRANSFER',
+        accountNumber: '2233445566',
+        bankOrNetworkCode: '057',
+        accountName: 'Northern Grain Suppliers'
+      },
+      grossAmount: 9375000,
+      platformFee: 225000,
+      commissionAmount: 140625,
+      providerFee: 1000,
+      deductionsTotal: 0,
+      netPayableAmount: 9008375,
+      currency: 'NGN',
+      status: 'APPROVED',
+      calculationBreakdown: {
+        feeCalculations: [],
+        commissionCalculations: [],
+        deductions: []
+      },
+      approvedByUserId: 'usr_admin',
+      approvedAt: '2026-10-03T16:00:00Z',
+      approvalNotes: 'Authoritative settlement approved upon verified electronic weighbridge POD',
+      ledgerEntryIds: ['fle_stl_01_dr', 'fle_stl_01_cr1', 'fle_stl_01_cr2'],
+      createdAt: '2026-10-03T16:00:00Z',
+      updatedAt: '2026-10-03T16:00:00Z'
+    };
+    this.saveSettlementObligation(stl1);
+
+    this.recordFinancialLedgerEntry({
+      ledgerId: 'fle_stl_01_dr',
+      entryNumber: 'FLE-20261003-001',
+      settlementId: stl1.settlementId,
+      orderId: 'ord_baseline_01',
+      accountCode: 'ACCOUNTS_RECEIVABLE_ESCROW',
+      entryType: 'DEBIT',
+      amount: 9375000,
+      currency: 'NGN',
+      partyId: 'pty_buyer_dangote',
+      narration: 'Escrow clearing receivable for Order ORD-2026-10001',
+      timestamp: '2026-10-03T16:00:00Z'
+    });
+    this.recordFinancialLedgerEntry({
+      ledgerId: 'fle_stl_01_cr1',
+      entryNumber: 'FLE-20261003-002',
+      settlementId: stl1.settlementId,
+      orderId: 'ord_baseline_01',
+      accountCode: 'MADOX_PLATFORM_FEE_INCOME',
+      entryType: 'CREDIT',
+      amount: 225000,
+      currency: 'NGN',
+      partyId: 'pty_madox_agro',
+      narration: 'Platform fee revenue for Order ORD-2026-10001',
+      timestamp: '2026-10-03T16:00:00Z'
+    });
+    this.recordFinancialLedgerEntry({
+      ledgerId: 'fle_stl_01_cr2',
+      entryNumber: 'FLE-20261003-003',
+      settlementId: stl1.settlementId,
+      orderId: 'ord_baseline_01',
+      accountCode: 'ACCOUNTS_PAYABLE_SETTLEMENT',
+      entryType: 'CREDIT',
+      amount: 9150000,
+      currency: 'NGN',
+      partyId: 'supplier_01',
+      narration: 'Vendor settlement obligation for Order ORD-2026-10001',
+      timestamp: '2026-10-03T16:00:00Z'
+    });
+
     const stl2: SettlementObligation = {
       settlementId: 'stl_baseline_02',
       settlementReference: 'STL-20261005-ORD2-001',
@@ -5702,6 +5881,7 @@ export class MatipRepository {
     };
     this.saveDocumentBlob(d1.storageKey!, d1Buf);
     this.saveDocumentRecord(d1);
+    this.documentRecords.set('d1', d1);
 
     const d2Buf = Buffer.from('%PDF-1.4\n%MATIP AUTHORITATIVE RECORD ARCHIVE\nDocument: Dangote Agro Milling Ltd CAC Certificate & CTC\nID: doc_seed_cac_01\n');
     const d2: DocumentRecord = {
@@ -9705,6 +9885,111 @@ export class MatipRepository {
     for (const obj of objectives) {
       this.saveRecoveryObjectiveProfile(obj);
     }
+  }
+
+  // ============================================================
+  // MODULE: AUTH & SHOWCASE SLIDESHOW MANAGEMENT
+  // ============================================================
+
+  public seedSlideshowMaster(): void {
+    if (this.authSlides.size > 0) return;
+
+    const defaultSlides: AuthSlideImage[] = [
+      {
+        id: 'slide_farmer_1',
+        category: 'farmer',
+        title: 'Dedicated Empowered Farmers',
+        subtitle: 'Connecting smallholders and commercial producers with verified off-takers, guaranteed payments, and fair commodity pricing.',
+        imageUrl: 'https://images.unsplash.com/photo-1592982537447-7440770cbfc9?auto=format&fit=crop&w=1200&q=80',
+        order: 1,
+        isActive: true,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      },
+      {
+        id: 'slide_farm_1',
+        category: 'farm',
+        title: 'Verified Farmland & Land Parcels',
+        subtitle: 'GIS-mapped agricultural clusters, soil fertility classification, and seasonal harvest projections backed by verifiable coordinates.',
+        imageUrl: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1200&q=80',
+        order: 2,
+        isActive: true,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      },
+      {
+        id: 'slide_seed_1',
+        category: 'seed',
+        title: 'Certified High-Yield Seeds',
+        subtitle: 'Laboratory-tested, drought-resistant certified seed varieties tracked from breeder research stations straight to field distribution.',
+        imageUrl: 'https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=1200&q=80',
+        order: 3,
+        isActive: true,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      },
+      {
+        id: 'slide_fertilizer_1',
+        category: 'fertilizer',
+        title: 'Soil Nutrition & Quality Fertilizers',
+        subtitle: 'Authentic NPK, urea blends, and organic soil enrichment inputs verified against counterfeiting with cryptographic traceability.',
+        imageUrl: 'https://images.unsplash.com/photo-1615811361523-6bd03d7748e7?auto=format&fit=crop&w=1200&q=80',
+        order: 4,
+        isActive: true,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      },
+      {
+        id: 'slide_plants_1',
+        category: 'plants',
+        title: 'Healthy Crop Growth & Thriving Plants',
+        subtitle: 'Continuous agronomy monitoring, disease alerts, moisture tracking, and precision yield optimization from sprouting to harvest.',
+        imageUrl: 'https://images.unsplash.com/photo-1530836369250-ef72a3f5cda8?auto=format&fit=crop&w=1200&q=80',
+        order: 5,
+        isActive: true,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      }
+    ];
+
+    for (const slide of defaultSlides) {
+      this.authSlides.set(slide.id, slide);
+    }
+  }
+
+  public getAllSlideImages(): AuthSlideImage[] {
+    return Array.from(this.authSlides.values()).sort((a, b) => a.order - b.order);
+  }
+
+  public getActiveSlideImages(): AuthSlideImage[] {
+    return Array.from(this.authSlides.values())
+      .filter(s => s.isActive)
+      .sort((a, b) => a.order - b.order);
+  }
+
+  public getSlideImage(id: string): AuthSlideImage | undefined {
+    return this.authSlides.get(id);
+  }
+
+  public saveSlideImage(slide: AuthSlideImage): AuthSlideImage {
+    const existing = this.authSlides.get(slide.id);
+    const updated: AuthSlideImage = {
+      ...slide,
+      createdAt: existing?.createdAt || slide.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+    this.authSlides.set(updated.id, updated);
+    return updated;
+  }
+
+  public deleteSlideImage(id: string): boolean {
+    return this.authSlides.delete(id);
+  }
+
+  public resetDefaultSlideImages(): AuthSlideImage[] {
+    this.authSlides.clear();
+    this.seedSlideshowMaster();
+    return this.getAllSlideImages();
   }
 }
 

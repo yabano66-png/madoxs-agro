@@ -208,6 +208,10 @@ export function renderOrganizationDashboard(data: any, userContext: any): string
   const activeListingsCount = orgProfile.activeListingsCount ?? (Array.isArray(orgProfile.recentListings) ? orgProfile.recentListings.length : 0);
   const availableLotsCount = orgProfile.availableLotsCount ?? 0;
   const totalAvailableWeightMt = orgProfile.totalAvailableWeightMt ?? 0;
+  const totalOnHandStockMt = orgProfile.totalOnHandStockMt ?? (Number(totalAvailableWeightMt) + Number(orgProfile.totalReservedStockMt || 0));
+  const totalReservedStockMt = orgProfile.totalReservedStockMt ?? 0;
+  const totalSoldStockMt = orgProfile.totalSoldStockMt ?? 0;
+  const lowStockWarningsCount = orgProfile.lowStockWarningsCount ?? 0;
   const pendingOrdersCount = orgProfile.pendingOrdersCount ?? 0;
   const inProgressOrdersCount = orgProfile.inProgressOrdersCount ?? 0;
   const completedOrdersCount = orgProfile.completedOrdersCount ?? 0;
@@ -302,6 +306,22 @@ export function renderOrganizationDashboard(data: any, userContext: any): string
           </div>
         </header>
 
+        ${lowStockWarningsCount > 0 ? `
+        <div id="org-low-stock-alert" style="background: #FEF2F2; border: 1.5px solid #EF4444; border-radius: var(--mx-radius-md); padding: 1rem 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
+          <div style="display: flex; align-items: center; gap: 0.75rem;">
+            <span style="color: #DC2626; display: inline-flex;">${renderIcon('alert-triangle', { size: 22 })}</span>
+            <div>
+              <div style="color: #991B1B; font-weight: 700; font-size: 0.95rem;">Low-Stock Alert: ${lowStockWarningsCount} organization listing(s) running low</div>
+              <div style="color: #B91C1C; font-size: 0.85rem;">One or more agricultural commodity stock lots have available stock at or below minimum order thresholds. Restock below to avoid delivery disruptions.</div>
+            </div>
+          </div>
+          <button type="button" class="mx-btn mx-btn-sm" onclick="openNewOrgListingModal()" style="background: #DC2626; color: white; border: none; font-weight: 700; display: inline-flex; align-items: center; gap: 0.35rem;">
+            ${renderIcon('plus', { size: 14 })}
+            <span>Add Stock / New Commodity</span>
+          </button>
+        </div>
+        ` : ''}
+
         ${recentListings.length === 0 ? `
           <div style="background: var(--mx-surface); border: 1px solid var(--mx-border); border-radius: var(--mx-radius-lg); padding: 4rem 2rem; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: var(--mx-shadow-sm);">
             <div style="width: 56px; height: 56px; border-radius: 12px; background: var(--mx-surface-muted); color: var(--mx-brand-primary); display: flex; align-items: center; justify-content: center; margin-bottom: 1rem; border: 1px solid var(--mx-border);">
@@ -309,46 +329,99 @@ export function renderOrganizationDashboard(data: any, userContext: any): string
             </div>
             <h3 style="margin: 0 0 0.4rem 0; font-size: 1.25rem; font-weight: 700; color: var(--mx-text-heading);">No inputs or stock listed</h3>
             <p style="margin: 0 0 1.35rem 0; color: var(--mx-text-muted); font-size: 0.925rem; max-width: 440px;">
-              Publish organization commodities, grain lots, or agricultural inputs for sale on the platform.
+              Publish organization commodities, grain lots, or agricultural inputs for direct sale and off-taker procurement.
             </p>
             <button type="button" class="mx-btn mx-btn-primary" onclick="openNewOrgListingModal()" style="display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.65rem 1.35rem; font-weight: 700;">
               ${renderIcon('plus', { size: 16 })}
-              <span>Add Input / Commodity</span>
+              <span>Register Commodity / Add Stock</span>
             </button>
           </div>
         ` : renderCard({
-          title: 'Organization Inputs & Commodity Stock Listings',
+          title: 'Organization Commodity & Inventory Management',
           content: `
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.75rem;">
-              <span style="font-size: 0.875rem; color: var(--mx-text-muted);">Showing ${recentListings.length} active organization commodity listing(s) visible to off-takers and farmers.</span>
+              <span style="font-size: 0.875rem; color: var(--mx-text-muted);">
+                Showing <strong>${recentListings.length}</strong> active organization commodity &amp; input listing(s) synchronized with warehouse inventory.
+              </span>
               <button type="button" class="mx-btn mx-btn-primary mx-btn-sm" onclick="openNewOrgListingModal()" style="display: inline-flex; align-items: center; gap: 0.4rem;">
                 ${renderIcon('plus', { size: 14 })}
-                <span>Add Input</span>
+                <span>Register Commodity / Input</span>
               </button>
             </div>
             <div style="overflow-x: auto;">
               <table style="width: 100%; border-collapse: collapse; text-align: left;">
                 <thead>
-                  <tr style="border-bottom: 2px solid var(--mx-border-light);">
-                    <th style="padding: 0.75rem; color: var(--mx-text-muted);">Type</th>
-                    <th style="padding: 0.75rem; color: var(--mx-text-muted);">Commodity / Input</th>
-                    <th style="padding: 0.75rem; color: var(--mx-text-muted);">Stock Qty (MT)</th>
-                    <th style="padding: 0.75rem; color: var(--mx-text-muted);">Price (₦/MT)</th>
+                  <tr style="border-bottom: 2px solid var(--mx-border-light); font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.03em;">
+                    <th style="padding: 0.75rem; color: var(--mx-text-muted);">Commodity / Product</th>
+                    <th style="padding: 0.75rem; color: var(--mx-text-muted);">Specs &amp; Grade</th>
+                    <th style="padding: 0.75rem; color: var(--mx-text-muted);">Available Stock</th>
+                    <th style="padding: 0.75rem; color: var(--mx-text-muted);">Reserved</th>
+                    <th style="padding: 0.75rem; color: var(--mx-text-muted);">On-Hand</th>
+                    <th style="padding: 0.75rem; color: var(--mx-text-muted);">Unit Price</th>
                     <th style="padding: 0.75rem; color: var(--mx-text-muted);">Status</th>
+                    <th style="padding: 0.75rem; color: var(--mx-text-muted);">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  ${recentListings.map((l: any) => `
-                    <tr style="border-bottom: 1px solid var(--mx-border-light);">
-                      <td style="padding: 0.75rem;">${escapeHtml(l.listingType || 'COMMODITY')}</td>
-                      <td style="padding: 0.75rem; font-weight: 600;">${escapeHtml(l.commodityCode)}</td>
-                      <td style="padding: 0.75rem;">${l.availableQuantityMt} MT</td>
-                      <td style="padding: 0.75rem; font-weight: 700; color: var(--mx-brand-primary);">₦${Number(l.unitPrice || 0).toLocaleString()}</td>
-                      <td style="padding: 0.75rem;">
-                        ${renderBadge({ label: l.status, tone: l.status === 'ACTIVE' ? 'success' : 'info' })}
-                      </td>
-                    </tr>
-                  `).join('')}
+                  ${recentListings.filter(Boolean).map((l: any) => {
+                    const isLow = (Number(l.availableQuantityMt) || 0) <= Math.max(1, Number(l.minOrderQuantityMt) || 5);
+                    const onHand = (Number(l.availableQuantityMt) || 0) + (Number(l.reservedQuantityMt) || 0);
+                    const photo = l.commodityPhotoUrl || (l.listingType === 'INPUT' ? '/static/images/inputs-default.jpg' : '/static/images/commodity-default.jpg');
+                    const badgeTone = l.status === 'ACTIVE' ? 'success' : (l.status === 'PAUSED' ? 'warning' : (l.status === 'UNAVAILABLE' ? 'danger' : 'info'));
+                    return `
+                      <tr style="border-bottom: 1px solid var(--mx-border-light);">
+                        <td style="padding: 0.75rem;">
+                          <div style="display: flex; align-items: center; gap: 0.65rem;">
+                            <img src="${escapeHtml(photo)}" alt="${escapeHtml(l.commodityCode)}" style="width: 44px; height: 44px; object-fit: cover; border-radius: 8px; border: 1px solid var(--mx-border); background: var(--mx-surface-muted);" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'44\\' height=\\'44\\'><rect width=\\'100%\\' height=\\'100%\\' fill=\\'%23f1f5f9\\'/><text x=\\'50%\\' y=\\'50%\\' dominant-baseline=\\'middle\\' text-anchor=\\'middle\\' fill=\\'%2394a3b8\\' font-size=\\'10\\'>IMG</text></svg>'" />
+                            <div>
+                              <div style="font-weight: 700; color: var(--mx-text-heading); font-size: 0.95rem;">${escapeHtml(l.commodityName || l.commodityCode)}</div>
+                              <div style="display: flex; gap: 0.35rem; align-items: center; margin-top: 0.15rem; flex-wrap: wrap;">
+                                <span class="mx-badge mx-badge--neutral" style="font-size: 0.72rem;">${escapeHtml(l.commodityCode)}</span>
+                                <span class="mx-badge mx-badge--info" style="font-size: 0.72rem;">${escapeHtml(l.category || l.listingType || 'COMMODITY')}</span>
+                                ${l.origin ? `<span style="font-size: 0.75rem; color: var(--mx-text-muted);">&bull; ${escapeHtml(l.origin)}</span>` : ''}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td style="padding: 0.75rem; font-size: 0.85rem; color: var(--mx-text-secondary);">
+                          <div><strong>Grade:</strong> ${escapeHtml(l.qualityGrade || 'STANDARD')}</div>
+                          <div><strong>Pkg:</strong> ${escapeHtml(l.packaging || '50kg Bags')}</div>
+                        </td>
+                        <td style="padding: 0.75rem; font-weight: 700; color: ${isLow ? '#DC2626' : 'var(--mx-text-heading)'};">
+                          ${Number(l.availableQuantityMt).toFixed(2)} MT
+                          ${isLow ? `<div style="font-size: 0.72rem; color: #DC2626; font-weight: 600;">⚠️ Low Stock</div>` : ''}
+                        </td>
+                        <td style="padding: 0.75rem; color: var(--mx-text-muted); font-size: 0.88rem;">
+                          ${Number(l.reservedQuantityMt || 0).toFixed(2)} MT
+                        </td>
+                        <td style="padding: 0.75rem; color: var(--mx-text-secondary); font-size: 0.88rem;">
+                          ${Number(onHand).toFixed(2)} MT
+                        </td>
+                        <td style="padding: 0.75rem; font-weight: 700; color: var(--mx-brand-primary);">
+                          ₦${Number(l.unitPrice || 0).toLocaleString()} <span style="font-size: 0.75rem; font-weight: normal; color: var(--mx-text-muted);">/ MT</span>
+                        </td>
+                        <td style="padding: 0.75rem;">
+                          ${renderBadge({ label: l.status, tone: badgeTone })}
+                        </td>
+                        <td style="padding: 0.75rem;">
+                          <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+                            <button type="button" class="mx-btn mx-btn-sm mx-btn-primary" onclick="openOrgRestockModal('${l.id}', '${escapeHtml(l.commodityCode || l.commodityName || 'Item')}', ${l.availableQuantityMt})" title="Add stock" style="display: inline-flex; align-items: center; gap: 0.25rem;">
+                              ${renderIcon('plus', { size: 12 })}
+                              <span>Restock</span>
+                            </button>
+                            <button type="button" class="mx-btn mx-btn-sm mx-btn-secondary" onclick="toggleOrgListing('${l.id}', this)" title="Pause or Resume listing" style="display: inline-flex; align-items: center; gap: 0.25rem;">
+                              ${renderIcon(l.status === 'ACTIVE' ? 'pause' : 'play', { size: 12 })}
+                              <span>${l.status === 'ACTIVE' ? 'Pause' : 'Resume'}</span>
+                            </button>
+                            <button type="button" class="mx-btn mx-btn-sm mx-btn-secondary" onclick="openOrgEditListingModal('${l.id}', ${l.unitPrice}, ${l.minOrderQuantityMt || 1}, '${escapeHtml(l.description || '')}', '${escapeHtml(l.packaging || '')}', '${escapeHtml(l.storageRequirements || '')}')" title="Edit details" style="display: inline-flex; align-items: center; gap: 0.25rem;">
+                              ${renderIcon('edit', { size: 12 })}
+                              <span>Edit</span>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
                 </tbody>
               </table>
             </div>
@@ -356,13 +429,14 @@ export function renderOrganizationDashboard(data: any, userContext: any): string
         })}
 
         <!-- Key Metrics -->
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
           ${renderCard({ title: 'Active Listings', value: activeListingsCount.toString(), icon: 'tag' })}
-          ${renderCard({ title: 'Available Lots', value: availableLotsCount.toString(), icon: 'box' })}
-          ${renderCard({ title: 'Total Stock (MT)', value: Number(totalAvailableWeightMt).toFixed(2), icon: 'database' })}
+          ${renderCard({ title: 'Available Stock (MT)', value: Number(totalAvailableWeightMt).toFixed(2), icon: 'database' })}
+          ${renderCard({ title: 'Reserved Stock (MT)', value: Number(totalReservedStockMt).toFixed(2), icon: 'box' })}
+          ${renderCard({ title: 'Physical On-Hand (MT)', value: Number(totalOnHandStockMt).toFixed(2), icon: 'warehouse' })}
           ${renderCard({ title: 'Pending Orders', value: pendingOrdersCount.toString(), icon: 'clock' })}
-          ${renderCard({ title: 'Fulfilling Orders', value: inProgressOrdersCount.toString(), icon: 'truck' })}
-          ${renderCard({ title: 'Completed Sales (₦)', value: `₦${Number(totalSalesValue).toLocaleString()}`, icon: 'credit-card' })}
+          ${renderCard({ title: 'In Fulfillment', value: inProgressOrdersCount.toString(), icon: 'truck' })}
+          ${renderCard({ title: 'Delivered Sales (₦)', value: `₦${Number(totalSalesValue).toLocaleString()}`, icon: 'credit-card' })}
         </div>
 
         <!-- Integrated Madox Platform Features in Organization Dashboard -->
@@ -433,36 +507,59 @@ export function renderOrganizationDashboard(data: any, userContext: any): string
       <!-- ========================================================= -->
       <section id="otab_panel_customer-orders" class="org-tab-panel" style="display: ${resolvedTab === 'customer-orders' ? 'flex' : 'none'}; flex-direction: column; gap: 1.5rem;">
         ${renderCard({
-          title: 'Organization Customer Order & Fulfillment Actions',
+          title: 'Organization Customer Order & Fulfillment Lifecycle',
           content: `
             <div style="overflow-x: auto;">
               <table style="width: 100%; border-collapse: collapse; text-align: left;">
                 <thead>
                   <tr style="border-bottom: 2px solid var(--mx-border-light);">
                     <th style="padding: 0.75rem; color: var(--mx-text-muted);">Order #</th>
-                    <th style="padding: 0.75rem; color: var(--mx-text-muted);">Value</th>
+                    <th style="padding: 0.75rem; color: var(--mx-text-muted);">Order Date</th>
+                    <th style="padding: 0.75rem; color: var(--mx-text-muted);">Gross Value</th>
                     <th style="padding: 0.75rem; color: var(--mx-text-muted);">Status</th>
-                    <th style="padding: 0.75rem; color: var(--mx-text-muted);">Actions</th>
+                    <th style="padding: 0.75rem; color: var(--mx-text-muted);">Fulfillment &amp; Settlement Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  ${recentOrders.length === 0 ? '<tr><td colspan="4" style="padding: 2.5rem; text-align: center; color: var(--mx-text-muted);">No customer orders placed for organization commodities yet.</td></tr>' : ''}
+                  ${recentOrders.length === 0 ? '<tr><td colspan="5" style="padding: 2.5rem; text-align: center; color: var(--mx-text-muted);">No customer orders placed for organization commodities yet.</td></tr>' : ''}
                   ${recentOrders.map((o: any) => `
                     <tr style="border-bottom: 1px solid var(--mx-border-light);">
                       <td style="padding: 0.75rem; font-family: monospace; font-weight: 600;">
                         <a href="/orders/${o.orderId}" style="color: var(--mx-brand-primary); text-decoration: none;">${escapeHtml(o.orderNumber)}</a>
                       </td>
+                      <td style="padding: 0.75rem; font-size: 0.85rem; color: var(--mx-text-secondary);">
+                        ${new Date(o.createdAt || Date.now()).toLocaleDateString()}
+                      </td>
                       <td style="padding: 0.75rem; font-weight: 700; font-family: var(--mx-font-mono);">₦${Number(o.totalOrderValue).toLocaleString()}</td>
                       <td style="padding: 0.75rem;">
-                        ${renderBadge({ label: o.status, tone: o.status === 'COMPLETED' || o.status === 'DELIVERED' ? 'success' : 'warning' })}
+                        ${renderBadge({ label: o.status, tone: o.status === 'COMPLETED' || o.status === 'DELIVERED' ? 'success' : (o.status === 'CANCELLED' ? 'danger' : 'warning') })}
                       </td>
                       <td style="padding: 0.75rem; display: flex; gap: 0.4rem; flex-wrap: wrap;">
                         <a href="/orders/${o.orderId}" class="mx-btn mx-btn-sm mx-btn-secondary" style="text-decoration: none; display: inline-flex; align-items: center; gap: 0.25rem;">
                           ${renderIcon('eye', { size: 12 })}
                           <span>View</span>
                         </a>
-                        ${o.status === 'CONFIRMED' ? `<button type="button" class="mx-btn mx-btn-sm mx-btn-primary" onclick="handleOrgOrderStatus('${o.orderId}', 'IN_FULFILMENT', this)" style="display: inline-flex; align-items: center; gap: 0.3rem;">${renderIcon('truck', { size: 12 })} <span>Start Fulfillment</span></button>` : ''}
-                        ${o.status === 'IN_FULFILMENT' ? `<button type="button" class="mx-btn mx-btn-sm mx-btn-primary" onclick="handleOrgOrderStatus('${o.orderId}', 'DELIVERED', this)" style="display: inline-flex; align-items: center; gap: 0.3rem;">${renderIcon('check', { size: 12 })} <span>Mark Delivered</span></button>` : ''}
+                        ${o.status === 'CONFIRMED' ? `
+                          <button type="button" class="mx-btn mx-btn-sm mx-btn-primary" onclick="handleOrgOrderStatus('${o.orderId}', 'IN_FULFILMENT', this)" style="display: inline-flex; align-items: center; gap: 0.3rem;">
+                            ${renderIcon('truck', { size: 12 })} <span>Start Fulfillment</span>
+                          </button>
+                          <button type="button" class="mx-btn mx-btn-sm mx-btn-secondary" onclick="handleOrgOrderStatus('${o.orderId}', 'CANCELLED', this)" style="display: inline-flex; align-items: center; gap: 0.3rem; color: #DC2626;">
+                            <span>Cancel</span>
+                          </button>
+                        ` : ''}
+                        ${o.status === 'IN_FULFILMENT' ? `
+                          <button type="button" class="mx-btn mx-btn-sm mx-btn-secondary" onclick="handleOrgOrderStatus('${o.orderId}', 'DISPATCHED', this)" style="display: inline-flex; align-items: center; gap: 0.3rem;">
+                            ${renderIcon('truck', { size: 12 })} <span>Dispatch</span>
+                          </button>
+                          <button type="button" class="mx-btn mx-btn-sm mx-btn-primary" onclick="handleOrgOrderStatus('${o.orderId}', 'DELIVERED', this)" style="display: inline-flex; align-items: center; gap: 0.3rem;">
+                            ${renderIcon('check', { size: 12 })} <span>Confirm Delivered &amp; Release Escrow</span>
+                          </button>
+                        ` : ''}
+                        ${o.status === 'DISPATCHED' ? `
+                          <button type="button" class="mx-btn mx-btn-sm mx-btn-primary" onclick="handleOrgOrderStatus('${o.orderId}', 'DELIVERED', this)" style="display: inline-flex; align-items: center; gap: 0.3rem;">
+                            ${renderIcon('check', { size: 12 })} <span>Confirm Delivered &amp; Release Escrow</span>
+                          </button>
+                        ` : ''}
                       </td>
                     </tr>
                   `).join('')}
@@ -783,58 +880,241 @@ export function renderOrganizationDashboard(data: any, userContext: any): string
 
     <!-- Organization Add Input / Commodity Modal -->
     <div id="org-new-listing-modal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); z-index: 1000; align-items: center; justify-content: center; padding: 1rem; overflow-y: auto;">
-      <div style="background: var(--mx-surface); border-radius: var(--mx-radius-md); max-width: 540px; width: 100%; padding: 1.5rem; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2); max-height: 90vh; overflow-y: auto;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-          <h3 style="margin: 0; font-size: 1.25rem; font-weight: 700;">Add Organization Input / Commodity Listing</h3>
+      <div style="background: var(--mx-surface); border-radius: var(--mx-radius-md); max-width: 680px; width: 100%; padding: 1.5rem; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2); max-height: 90vh; overflow-y: auto;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid var(--mx-border); padding-bottom: 0.75rem;">
+          <div>
+            <h3 style="margin: 0; font-size: 1.25rem; font-weight: 700; color: var(--mx-text-heading);">Register &amp; Upload Organization Commodity / Stock</h3>
+            <p style="margin: 0.2rem 0 0 0; font-size: 0.82rem; color: var(--mx-text-secondary);">Direct marketplace publication and stock registration for verified organizations.</p>
+          </div>
           <button type="button" class="mx-btn mx-btn-secondary mx-btn-sm" onclick="closeNewOrgListingModal()">Cancel</button>
         </div>
+
         <form id="org-new-listing-form" onsubmit="submitOrgNewListing(event)" style="display: flex; flex-direction: column; gap: 0.85rem;">
-          <div>
-            <label style="display: block; font-weight: 500; margin-bottom: 0.25rem; font-size: 0.875rem;">Listing Type</label>
-            <select id="onl-type" class="mx-input" style="width: 100%;" required>
-              <option value="COMMODITY">Commodity Harvest / Stock (Direct Trade)</option>
-              <option value="FERTILIZER">Fertilizer (NPK / Urea)</option>
-              <option value="SEED">Certified Seeds</option>
-              <option value="CROP_PROTECTION">Crop Protection / Chemicals</option>
-            </select>
-          </div>
-          <div>
-            <label style="display: block; font-weight: 500; margin-bottom: 0.25rem; font-size: 0.875rem;">Commodity / Item Master</label>
-            <select id="onl-commodity" class="mx-input" style="width: 100%;" required>
-              <option value="MAIZE_WHITE">White Maize (MAIZE_WHITE)</option>
-              <option value="MAIZE_YELLOW">Yellow Maize (MAIZE_YELLOW)</option>
-              <option value="SOYBEANS">Soybeans (SOYBEANS)</option>
-              <option value="PADDY_RICE">Paddy Rice (PADDY_RICE)</option>
-              <option value="SORGHUM">Red / White Sorghum (SORGHUM)</option>
-              <option value="SESAME">Sesame Seeds (SESAME)</option>
-              <option value="COWPEA">Cowpea / Beans (COWPEA)</option>
-              <option value="NPK_15">NPK 15-15-15 Fertilizer (NPK_15)</option>
-              <option value="UREA_46">Urea 46% Fertilizer (UREA_46)</option>
-            </select>
-          </div>
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
             <div>
-              <label style="display: block; font-weight: 500; margin-bottom: 0.25rem; font-size: 0.875rem;">Available Quantity (MT)</label>
-              <input id="onl-qty" type="number" min="0.5" step="0.5" class="mx-input" style="width: 100%;" placeholder="50" required />
+              <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Listing Type *</label>
+              <select id="onl-type" class="mx-input" style="width: 100%;" required>
+                <option value="COMMODITY">Agricultural Commodity (Grain / Produce)</option>
+                <option value="INPUT">Agricultural Input (Seed / Fertilizer / Chemical)</option>
+              </select>
             </div>
             <div>
-              <label style="display: block; font-weight: 500; margin-bottom: 0.25rem; font-size: 0.875rem;">Min. Order Qty (MT)</label>
-              <input id="onl-min-qty" type="number" min="0.5" step="0.5" class="mx-input" style="width: 100%;" value="5" required />
+              <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Commodity / Product Code *</label>
+              <select id="onl-commodity" class="mx-input" style="width: 100%;" required>
+                <option value="MAIZE">White / Yellow Maize (MAIZE)</option>
+                <option value="SOYBEANS">Grain Soybeans (SOYBEANS)</option>
+                <option value="PADDY_RICE">Paddy Rice (PADDY_RICE)</option>
+                <option value="SORGHUM">Red / White Sorghum (SORGHUM)</option>
+                <option value="SESAME">Sesame Seeds (SESAME)</option>
+                <option value="COWPEA">Cowpea / Beans (COWPEA)</option>
+                <option value="WHEAT">Wheat Grain (WHEAT)</option>
+                <option value="CASSAVA">Cassava Tubers (CASSAVA)</option>
+                <option value="NPK_15">NPK 15-15-15 Fertilizer (NPK_15)</option>
+                <option value="UREA_46">Urea 46% Fertilizer (UREA_46)</option>
+                <option value="CROP_PROTECTION">Crop Protection / Agrochemicals</option>
+                <option value="SEEDS_HYBRID">Certified Hybrid Seeds</option>
+              </select>
             </div>
           </div>
+
+          <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 0.75rem;">
+            <div>
+              <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Commodity / Item Name *</label>
+              <input id="onl-name" type="text" class="mx-input" style="width: 100%;" placeholder="e.g. Cooperative High-Yield Yellow Maize" required />
+            </div>
+            <div>
+              <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Category *</label>
+              <select id="onl-category" class="mx-input" style="width: 100%;" required>
+                <option value="GRAINS">Grains &amp; Cereals</option>
+                <option value="LEGUMES">Legumes &amp; Pulses</option>
+                <option value="TUBERS">Roots &amp; Tubers</option>
+                <option value="FERTILIZER">Fertilizers</option>
+                <option value="SEEDS">Certified Seeds</option>
+                <option value="AGROCHEMICALS">Agrochemicals</option>
+                <option value="EQUIPMENT">Farm Tools &amp; Equipment</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Quantity, Measurement Unit & Price -->
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem;">
+            <div>
+              <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Initial Stock Qty *</label>
+              <input id="onl-qty" type="number" min="0.1" step="0.1" class="mx-input" style="width: 100%;" placeholder="50" required />
+            </div>
+            <div>
+              <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Measurement Unit *</label>
+              <select id="onl-unit" class="mx-input" style="width: 100%;" required>
+                <option value="METRIC_TON">Metric Tons (MT)</option>
+                <option value="BAG_50KG">50kg Bags</option>
+                <option value="BAG_100KG">100kg Bags</option>
+                <option value="KG">Kilograms (KG)</option>
+              </select>
+            </div>
+            <div>
+              <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Unit Price (₦) *</label>
+              <input id="onl-price" type="number" min="10" step="10" class="mx-input" style="width: 100%;" placeholder="450000" required />
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem;">
+            <div>
+              <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Min. Order Qty (MT) *</label>
+              <input id="onl-min-qty" type="number" min="0.1" step="0.1" class="mx-input" style="width: 100%;" value="5" required />
+            </div>
+            <div>
+              <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Quality Grade</label>
+              <select id="onl-grade" class="mx-input" style="width: 100%;">
+                <option value="GRADE_1">Grade 1 (Premium Export Quality)</option>
+                <option value="GRADE_2">Grade 2 (Commercial Standard)</option>
+                <option value="PREMIUM">Premium Special</option>
+                <option value="STANDARD" selected>Standard Fair Average</option>
+              </select>
+            </div>
+            <div>
+              <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Origin State / Hub</label>
+              <input id="onl-origin" type="text" class="mx-input" style="width: 100%;" placeholder="e.g. Kaduna, Nigeria" value="${escapeHtml(orgProfile.stateProvince || 'Kaduna')}" />
+            </div>
+          </div>
+
+          <div>
+            <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Description &amp; Specifications</label>
+            <textarea id="onl-desc" class="mx-input" rows="2" style="width: 100%; resize: vertical;" placeholder="Moisture content &lt; 12%, foreign matter &lt; 1.5%, machine cleaned, dry and fumigated grains."></textarea>
+          </div>
+
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
             <div>
-              <label style="display: block; font-weight: 500; margin-bottom: 0.25rem; font-size: 0.875rem;">Unit Price (₦ / MT)</label>
-              <input id="onl-price" type="number" min="100" step="100" class="mx-input" style="width: 100%;" placeholder="450000" required />
+              <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Packaging</label>
+              <input id="onl-packaging" type="text" class="mx-input" style="width: 100%;" placeholder="e.g. 50kg Jute Bags, Bulk Silo" />
             </div>
             <div>
-              <label style="display: block; font-weight: 500; margin-bottom: 0.25rem; font-size: 0.875rem;">Origin State / Hub</label>
-              <input id="onl-state" type="text" class="mx-input" style="width: 100%;" value="${escapeHtml(orgProfile.stateProvince || 'Kaduna')}" required />
+              <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Storage Requirements</label>
+              <input id="onl-storage" type="text" class="mx-input" style="width: 100%;" placeholder="e.g. Dry ventilated warehouse on pallets" />
             </div>
           </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem;">
+            <div>
+              <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Harvest / Supply Period</label>
+              <input id="onl-harvest" type="text" class="mx-input" style="width: 100%;" placeholder="e.g. 2026 Wet Season" />
+            </div>
+            <div>
+              <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Traceability / Batch Code</label>
+              <input id="onl-trace" type="text" class="mx-input" style="width: 100%;" placeholder="e.g. LOT-ORG-KD-2026-01" />
+            </div>
+            <div>
+              <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Certification</label>
+              <input id="onl-cert" type="text" class="mx-input" style="width: 100%;" placeholder="e.g. NAFDAC Reg / GlobalGAP" />
+            </div>
+          </div>
+
+          <div>
+            <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Warehouse / Depository Location</label>
+            <input id="onl-warehouse" type="text" class="mx-input" style="width: 100%;" placeholder="e.g. wh_kaduna_01 (Cooperative Aggregation Center)" />
+          </div>
+
+          <!-- Product Picture Upload with Preview -->
+          <div style="padding: 0.85rem; background: var(--mx-surface-muted); border: 1px solid var(--mx-border); border-radius: var(--mx-radius-md);">
+            <label for="onl-photo" style="display: block; font-weight: 600; font-size: 0.85rem; color: var(--mx-text-heading); margin-bottom: 0.3rem;">
+              Commodity / Product Picture
+            </label>
+            <input id="onl-photo" type="file" accept="image/jpeg,image/png,image/webp" class="mx-input" style="width: 100%; padding: 0.4rem;" onchange="handleOrgNewListingPhotoPreview(this)" />
+            <div id="onl-photo-preview-wrap" style="display: none; margin-top: 0.5rem; align-items: center; gap: 0.75rem;">
+              <img id="onl-photo-preview" src="" alt="Commodity Preview" style="width: 80px; height: 56px; object-fit: cover; border-radius: 6px; border: 1px solid var(--mx-border);" />
+              <span style="font-size: 0.8rem; color: var(--mx-brand-accent); font-weight: 600;">Product picture ready</span>
+            </div>
+          </div>
+
           <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 0.5rem;">
             <button type="button" class="mx-btn mx-btn-secondary" onclick="closeNewOrgListingModal()">Cancel</button>
-            <button type="submit" id="btn-submit-org-listing" class="mx-btn mx-btn-primary">Publish Listing</button>
+            <button type="submit" id="btn-submit-org-listing" class="mx-btn mx-btn-primary">Register &amp; Publish</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Organization Restock Listing Modal -->
+    <div id="org-restock-listing-modal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); z-index: 1000; align-items: center; justify-content: center; padding: 1rem;">
+      <div style="background: var(--mx-surface); border-radius: var(--mx-radius-md); max-width: 480px; width: 100%; padding: 1.5rem; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid var(--mx-border); padding-bottom: 0.75rem;">
+          <div>
+            <h3 style="margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--mx-text-heading);">Restock Organization Commodity</h3>
+            <div id="orl-title" style="font-size: 0.82rem; color: var(--mx-brand-primary); font-weight: 600; margin-top: 0.15rem;"></div>
+          </div>
+          <button type="button" class="mx-btn mx-btn-secondary mx-btn-sm" onclick="closeOrgRestockModal()">Cancel</button>
+        </div>
+        <form id="org-restock-listing-form" onsubmit="submitOrgRestock(event)" style="display: flex; flex-direction: column; gap: 0.85rem;">
+          <div style="padding: 0.75rem; background: var(--mx-surface-muted); border-radius: 8px; font-size: 0.85rem;">
+            <span>Current Available Stock: </span>
+            <strong id="orl-current-qty">0.00 MT</strong>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+            <div>
+              <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Additional Quantity *</label>
+              <input id="orl-qty" type="number" min="0.1" step="0.1" class="mx-input" style="width: 100%;" placeholder="25" required />
+            </div>
+            <div>
+              <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Unit *</label>
+              <select id="orl-unit" class="mx-input" style="width: 100%;" required>
+                <option value="METRIC_TON">Metric Tons (MT)</option>
+                <option value="BAG_50KG">50kg Bags</option>
+                <option value="BAG_100KG">100kg Bags</option>
+                <option value="KG">Kilograms (KG)</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Intake Notes / Batch Source</label>
+            <input id="orl-notes" type="text" class="mx-input" style="width: 100%;" placeholder="e.g. Additional harvest received from cooperative members" />
+          </div>
+          <div>
+            <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Warehouse / Storage Location</label>
+            <input id="orl-warehouse" type="text" class="mx-input" style="width: 100%;" placeholder="e.g. wh_kaduna_01" />
+          </div>
+          <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 0.5rem;">
+            <button type="button" class="mx-btn mx-btn-secondary" onclick="closeOrgRestockModal()">Cancel</button>
+            <button type="submit" id="btn-submit-org-restock" class="mx-btn mx-btn-primary">Register Stock Intake</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Organization Edit Listing Details Modal -->
+    <div id="org-edit-listing-modal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); z-index: 1000; align-items: center; justify-content: center; padding: 1rem;">
+      <div style="background: var(--mx-surface); border-radius: var(--mx-radius-md); max-width: 500px; width: 100%; padding: 1.5rem; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid var(--mx-border); padding-bottom: 0.75rem;">
+          <div>
+            <h3 style="margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--mx-text-heading);">Edit Listing Details</h3>
+            <div id="oel-title" style="font-size: 0.82rem; color: var(--mx-brand-primary); font-weight: 600; margin-top: 0.15rem;"></div>
+          </div>
+          <button type="button" class="mx-btn mx-btn-secondary mx-btn-sm" onclick="closeOrgEditListingModal()">Cancel</button>
+        </div>
+        <form id="org-edit-listing-form" onsubmit="submitOrgEditListing(event)" style="display: flex; flex-direction: column; gap: 0.85rem;">
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+            <div>
+              <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Unit Price (₦) *</label>
+              <input id="oel-price" type="number" min="10" step="10" class="mx-input" style="width: 100%;" required />
+            </div>
+            <div>
+              <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Min. Order Qty (MT) *</label>
+              <input id="oel-min-qty" type="number" min="0.1" step="0.1" class="mx-input" style="width: 100%;" required />
+            </div>
+          </div>
+          <div>
+            <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Description</label>
+            <textarea id="oel-desc" class="mx-input" rows="2" style="width: 100%; resize: vertical;"></textarea>
+          </div>
+          <div>
+            <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Packaging</label>
+            <input id="oel-packaging" type="text" class="mx-input" style="width: 100%;" />
+          </div>
+          <div>
+            <label style="display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.82rem;">Storage Requirements</label>
+            <input id="oel-storage" type="text" class="mx-input" style="width: 100%;" />
+          </div>
+          <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 0.5rem;">
+            <button type="button" class="mx-btn mx-btn-secondary" onclick="closeOrgEditListingModal()">Cancel</button>
+            <button type="submit" id="btn-submit-org-edit" class="mx-btn mx-btn-primary">Save Changes</button>
           </div>
         </form>
       </div>
@@ -1218,11 +1498,30 @@ export function renderOrganizationDashboard(data: any, userContext: any): string
         if (!num || num === 'Pending') return;
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(num).then(function() {
-            alert('Wallet Account Number (' + num + ') copied to clipboard!');
+            if (window.showToast) window.showToast('Wallet Account Number (' + num + ') copied to clipboard!');
+            else console.log('Wallet Account Number (' + num + ') copied to clipboard!');
           }).catch(function() { prompt('Wallet Account Number (copy with Ctrl+C):', num); });
         } else {
           prompt('Wallet Account Number (copy with Ctrl+C):', num);
         }
+      }
+
+      var capturedOrgNewListingPhotoDataUrl = '';
+      var currentOrgRestockListingId = '';
+      var currentOrgEditListingId = '';
+
+      function handleOrgNewListingPhotoPreview(input) {
+        if (!input.files || !input.files[0]) return;
+        var file = input.files[0];
+        var reader = new FileReader();
+        reader.onload = function(e) {
+          capturedOrgNewListingPhotoDataUrl = e.target.result;
+          var previewImg = document.getElementById('onl-photo-preview');
+          var previewWrap = document.getElementById('onl-photo-preview-wrap');
+          if (previewImg) previewImg.src = capturedOrgNewListingPhotoDataUrl;
+          if (previewWrap) previewWrap.style.display = 'flex';
+        };
+        reader.readAsDataURL(file);
       }
 
       function openNewOrgListingModal() {
@@ -1235,53 +1534,212 @@ export function renderOrganizationDashboard(data: any, userContext: any): string
         if (m) m.style.display = 'none';
       }
 
+      function openOrgRestockModal(listingId, name, currentAvailableMt) {
+        currentOrgRestockListingId = listingId;
+        var titleEl = document.getElementById('orl-title');
+        var qtyEl = document.getElementById('orl-current-qty');
+        if (titleEl) titleEl.textContent = name || listingId;
+        if (qtyEl) qtyEl.textContent = Number(currentAvailableMt || 0).toFixed(2) + ' MT';
+        var m = document.getElementById('org-restock-listing-modal');
+        if (m) m.style.display = 'flex';
+      }
+
+      function closeOrgRestockModal() {
+        var m = document.getElementById('org-restock-listing-modal');
+        if (m) m.style.display = 'none';
+      }
+
+      async function submitOrgRestock(e) {
+        e.preventDefault();
+        var btn = document.getElementById('btn-submit-org-restock');
+        var qty = parseFloat(document.getElementById('orl-qty').value);
+        var unit = document.getElementById('orl-unit').value;
+        var notes = document.getElementById('orl-notes') ? document.getElementById('orl-notes').value.trim() : '';
+        var warehouse = document.getElementById('orl-warehouse') ? document.getElementById('orl-warehouse').value.trim() : '';
+        if (!Number.isFinite(qty) || qty <= 0) {
+          showOrgBanner('Restock quantity must be strictly positive.', true);
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = 'Registering Stock...';
+        try {
+          var res = await fetch('/api/v1/org/listings/' + encodeURIComponent(currentOrgRestockListingId) + '/stock', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ additionalQuantity: qty, measurementUnit: unit, notes: notes, warehouseId: warehouse })
+          });
+          var payload = await res.json();
+          if (!res.ok) throw new Error(payload.error || 'Failed to restock listing');
+          closeOrgRestockModal();
+          showOrgBanner('Stock intake recorded successfully! New available stock: ' + Number(payload.availableQuantityMt).toFixed(2) + ' MT. Reloading...', false);
+          setTimeout(function() { window.location.reload(); }, 600);
+        } catch (err) {
+          showOrgBanner(err.message || 'Restock failed.', true);
+          btn.disabled = false;
+          btn.textContent = 'Register Stock Intake';
+        }
+      }
+
+      async function toggleOrgListing(listingId, btn) {
+        btn.disabled = true;
+        var origText = btn.textContent;
+        btn.textContent = 'Updating...';
+        try {
+          var res = await fetch('/api/v1/org/listings/' + encodeURIComponent(listingId) + '/toggle', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' }
+          });
+          var payload = await res.json();
+          if (!res.ok) throw new Error(payload.error || 'Failed to toggle listing status');
+          showOrgBanner('Listing status toggled to ' + payload.status + '. Reloading...', false);
+          setTimeout(function() { window.location.reload(); }, 600);
+        } catch (err) {
+          showOrgBanner(err.message || 'Status toggle failed.', true);
+          btn.disabled = false;
+          btn.textContent = origText;
+        }
+      }
+
+      function openOrgEditListingModal(listingId, price, minQty, desc, packaging, storage) {
+        currentOrgEditListingId = listingId;
+        var titleEl = document.getElementById('oel-title');
+        if (titleEl) titleEl.textContent = 'Listing ID: ' + listingId;
+        var priceEl = document.getElementById('oel-price');
+        var minQtyEl = document.getElementById('oel-min-qty');
+        var descEl = document.getElementById('oel-desc');
+        var pkgEl = document.getElementById('oel-packaging');
+        var storageEl = document.getElementById('oel-storage');
+        if (priceEl) priceEl.value = price || '';
+        if (minQtyEl) minQtyEl.value = minQty || 1;
+        if (descEl) descEl.value = desc || '';
+        if (pkgEl) pkgEl.value = packaging || '';
+        if (storageEl) storageEl.value = storage || '';
+        var m = document.getElementById('org-edit-listing-modal');
+        if (m) m.style.display = 'flex';
+      }
+
+      function closeOrgEditListingModal() {
+        var m = document.getElementById('org-edit-listing-modal');
+        if (m) m.style.display = 'none';
+      }
+
+      async function submitOrgEditListing(e) {
+        e.preventDefault();
+        var btn = document.getElementById('btn-submit-org-edit');
+        var price = parseFloat(document.getElementById('oel-price').value);
+        var minQty = parseFloat(document.getElementById('oel-min-qty').value);
+        var desc = document.getElementById('oel-desc') ? document.getElementById('oel-desc').value.trim() : '';
+        var pkg = document.getElementById('oel-packaging') ? document.getElementById('oel-packaging').value.trim() : '';
+        var storage = document.getElementById('oel-storage') ? document.getElementById('oel-storage').value.trim() : '';
+
+        if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(minQty) || minQty <= 0) {
+          showOrgBanner('Price and minimum order quantity must be strictly positive numbers.', true);
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = 'Saving...';
+        try {
+          var res = await fetch('/api/v1/org/listings/' + encodeURIComponent(currentOrgEditListingId) + '/edit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              unitPrice: price,
+              minOrderQuantityMt: minQty,
+              description: desc,
+              packaging: pkg,
+              storageRequirements: storage
+            })
+          });
+          var payload = await res.json();
+          if (!res.ok) throw new Error(payload.error || 'Failed to update listing details');
+          closeOrgEditListingModal();
+          showOrgBanner('Listing details updated successfully! Reloading...', false);
+          setTimeout(function() { window.location.reload(); }, 600);
+        } catch (err) {
+          showOrgBanner(err.message || 'Edit failed.', true);
+          btn.disabled = false;
+          btn.textContent = 'Save Changes';
+        }
+      }
+
       async function submitOrgNewListing(e) {
         e.preventDefault();
         var btn = document.getElementById('btn-submit-org-listing');
+        var qty = parseFloat(document.getElementById('onl-qty').value);
+        var minQty = parseFloat(document.getElementById('onl-min-qty').value);
+        var price = parseFloat(document.getElementById('onl-price').value);
+        if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(price) || price <= 0) {
+          showOrgBanner('Quantity and unit price must be strictly positive.', true);
+          return;
+        }
         btn.disabled = true;
-        btn.textContent = 'Publishing...';
+        btn.textContent = 'Registering & Publishing...';
         try {
-          var body = {
-            listingType: document.getElementById('onl-type').value,
-            commodityCode: document.getElementById('onl-commodity').value,
-            availableQuantityMt: parseFloat(document.getElementById('onl-qty').value),
-            minOrderQuantityMt: parseFloat(document.getElementById('onl-min-qty').value),
-            unitPrice: parseFloat(document.getElementById('onl-price').value),
-            stateProvince: document.getElementById('onl-state').value,
-            currency: 'NGN'
-          };
-          var res = await fetch('/api/v1/marketplace/listings', {
+          var res = await fetch('/api/v1/org/listings', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body)
+            body: JSON.stringify({
+              commodityName: (document.getElementById('onl-name') ? document.getElementById('onl-name').value.trim() : '') || undefined,
+              listingType: document.getElementById('onl-type').value,
+              commodityCode: document.getElementById('onl-commodity').value,
+              category: document.getElementById('onl-category') ? document.getElementById('onl-category').value : 'GRAINS',
+              availableQuantityMt: qty,
+              quantity: qty,
+              measurementUnit: document.getElementById('onl-unit') ? document.getElementById('onl-unit').value : 'METRIC_TON',
+              minOrderQuantityMt: minQty || 1,
+              unitPrice: price,
+              currency: 'NGN',
+              qualityGrade: document.getElementById('onl-grade') ? document.getElementById('onl-grade').value : 'STANDARD',
+              origin: (document.getElementById('onl-origin') ? document.getElementById('onl-origin').value.trim() : '') || 'Kaduna',
+              description: document.getElementById('onl-desc') ? document.getElementById('onl-desc').value.trim() : '',
+              packaging: document.getElementById('onl-packaging') ? document.getElementById('onl-packaging').value.trim() : '50kg Bags',
+              storageRequirements: document.getElementById('onl-storage') ? document.getElementById('onl-storage').value.trim() : '',
+              harvestPeriod: document.getElementById('onl-harvest') ? document.getElementById('onl-harvest').value.trim() : '',
+              traceability: document.getElementById('onl-trace') ? document.getElementById('onl-trace').value.trim() : '',
+              certification: document.getElementById('onl-cert') ? document.getElementById('onl-cert').value.trim() : '',
+              warehouseId: document.getElementById('onl-warehouse') ? document.getElementById('onl-warehouse').value.trim() : '',
+              commodityPhotoUrl: capturedOrgNewListingPhotoDataUrl || undefined
+            })
           });
           var payload = await res.json();
           if (!res.ok) throw new Error(payload.error || 'Failed to publish listing');
           closeNewOrgListingModal();
-          showOrgBanner('Listing published successfully! Reloading...', false);
+          showOrgBanner('Organization commodity registered and published to marketplace (' + payload.commodityCode + ' - ' + Number(payload.availableQuantityMt).toFixed(2) + ' MT). Reloading...', false);
           setTimeout(function() { window.location.href = '/organization?tab=inputs'; }, 600);
         } catch (err) {
           showOrgBanner(err.message || 'Unable to publish listing.', true);
           btn.disabled = false;
-          btn.textContent = 'Publish Listing';
+          btn.textContent = 'Register & Publish';
         }
       }
 
       async function handleOrgOrderStatus(orderId, newStatus, btn) {
+        if (newStatus === 'DELIVERED') {
+          if (!confirm('Confirming delivery will mark the order as DELIVERED and release escrow funds (net 1% platform fee) directly into your authentic organization wallet. Proceed?')) {
+            return;
+          }
+        } else if (newStatus === 'CANCELLED') {
+          if (!confirm('Are you sure you want to cancel this order? Reserved inventory will be returned to your available stock.')) {
+            return;
+          }
+        }
         btn.disabled = true;
+        var origText = btn.textContent;
+        btn.textContent = 'Updating...';
         try {
-          var res = await fetch('/api/v1/orders/' + orderId + '/status', {
-            method: 'PUT',
+          var res = await fetch('/api/v1/org/orders/' + encodeURIComponent(orderId) + '/status', {
+            method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ status: newStatus })
           });
           var payload = await res.json();
           if (!res.ok) throw new Error(payload.error || 'Failed to update order status');
-          showOrgBanner('Order status updated to ' + newStatus + '. Reloading...', false);
-          setTimeout(function() { window.location.reload(); }, 600);
+          showOrgBanner('Order ' + payload.orderNumber + ' updated to ' + payload.status + (newStatus === 'DELIVERED' ? ' — Escrow settlement released to organization wallet!' : '') + '. Reloading...', false);
+          setTimeout(function() { window.location.reload(); }, 700);
         } catch (err) {
           showOrgBanner(err.message || 'Status update failed.', true);
           btn.disabled = false;
+          btn.textContent = origText;
         }
       }
 

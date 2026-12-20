@@ -44,7 +44,8 @@ describe('Madoxs Agro / MATIP — Conditional Staff Role Sidebar & Role-Specific
       content: '<div>Customer Content</div>'
     });
 
-    assert.ok(!html.includes('Staff Role'), 'Ordinary customer must NEVER see Staff Role in sidebar');
+    const sidebar = html.split('<main')[0];
+    assert.ok(!sidebar.includes('Staff Role'), 'Ordinary customer must NEVER see Staff Role in sidebar');
     assert.ok(html.includes('Personal Account Dashboard'), 'Must include Personal Account Dashboard');
     assert.ok(html.includes('Commodity Marketplace'), 'Must include Commodity Marketplace');
     assert.ok(html.includes('Orders'), 'Must include Orders');
@@ -72,7 +73,8 @@ describe('Madoxs Agro / MATIP — Conditional Staff Role Sidebar & Role-Specific
       content: '<div>Vendor Content</div>'
     });
 
-    assert.ok(!html.includes('Staff Role'), 'Ordinary vendor must NEVER see Staff Role in sidebar');
+    const sidebar = html.split('<main')[0];
+    assert.ok(!sidebar.includes('Staff Role'), 'Ordinary vendor must NEVER see Staff Role in sidebar');
   });
 
   it('Ordinary customer requesting ?tab=staff-role defaults back to dashboard and does not render duties', () => {

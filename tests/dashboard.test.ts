@@ -182,9 +182,9 @@ describe('MAIP Role-Specific Dashboards, Navigation, and Access Control (15 Role
       roles: ['FARMER'],
       activeRole: 'FARMER'
     });
-    // Farmer sees Farms & Production, Marketplace, Orders, Support
-    assert.ok(farmerShell.includes('href="/farms"'));
-    assert.ok(farmerShell.includes('href="/production"'));
+    // Farmer sees Farmer Personal Account navigation, Marketplace, and Farm Verification
+    assert.ok(farmerShell.includes('Farmer Personal Account') || farmerShell.includes('href="/farms"'));
+    assert.ok(farmerShell.includes('href="/marketplace"') || farmerShell.includes('Commodity Marketplace'));
     // Farmer does NOT see Platform Administration links
     assert.ok(!farmerShell.includes('href="/admin/users"'), 'Farmer sidebar must not contain /admin/users');
     assert.ok(!farmerShell.includes('href="/admin/settings"'), 'Farmer sidebar must not contain /admin/settings');

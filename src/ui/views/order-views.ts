@@ -246,17 +246,17 @@ export function renderOrderDetailView(
 
         <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
           ${order.status === 'CONFIRMED' || order.status === 'PROCESSING' ? `
-            <button onclick="alert('Picking and packing workflows can be triggered from operational controls.')" class="mx-btn mx-btn-secondary" style="padding: 0.5rem 1rem; border-radius: 6px; font-weight: 600;">
+            <button onclick="if(window.showToast)window.showToast('Picking and packing workflows can be triggered from operational controls.');else console.log('Picking and packing');" class="mx-btn mx-btn-secondary" style="padding: 0.5rem 1rem; border-radius: 6px; font-weight: 600;">
               Fulfill / Pick
             </button>
           ` : ''}
           ${order.status === 'DELIVERED' ? `
-            <button onclick="alert('Order completion confirms buyer acceptance.')" class="mx-btn mx-btn-primary" style="padding: 0.5rem 1rem; border-radius: 6px; font-weight: 600;">
+            <button onclick="if(window.showToast)window.showToast('Order completion confirms buyer acceptance.');else console.log('Order complete');" class="mx-btn mx-btn-primary" style="padding: 0.5rem 1rem; border-radius: 6px; font-weight: 600;">
               Complete Order
             </button>
           ` : ''}
           ${order.status !== 'CANCELLED' && order.status !== 'COMPLETED' ? `
-            <button onclick="alert('To open a customer care dispute, select Report Issue.')" class="mx-btn mx-btn-outline" style="padding: 0.5rem 1rem; border-radius: 6px; font-weight: 600; color: var(--mx-danger-700);">
+            <button onclick="if(window.showToast)window.showToast('To open a customer care dispute, select Report Issue.');else console.log('Dispute');" class="mx-btn mx-btn-outline" style="padding: 0.5rem 1rem; border-radius: 6px; font-weight: 600; color: var(--mx-danger-700);">
               Report Dispute
             </button>
           ` : ''}

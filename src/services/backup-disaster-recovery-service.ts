@@ -281,7 +281,12 @@ export class BackupDisasterRecoveryService {
         sanitizedErrorSummary: input.simulateFailureMessage.replace(
           /(key|secret|password|token)=[^\s&]+/gi,
           '$1=[REDACTED]'
-        )
+        ),
+        failureReason: input.simulateFailureMessage.replace(
+          /(key|secret|password|token)=[^\s&]+/gi,
+          '$1=[REDACTED]'
+        ),
+        secretsRedacted: true
       };
 
       const savedFailed = this.repo.saveBackupRecord(failedRecord);
@@ -391,7 +396,8 @@ export class BackupDisasterRecoveryService {
       correlationId,
       startedAt,
       completedAt,
-      durationMs
+      durationMs,
+      secretsRedacted: true
     };
 
     let saved = this.repo.saveBackupRecord(record);
@@ -1009,7 +1015,7 @@ export class BackupDisasterRecoveryService {
     const expectedPhrase = `RESTORE-CONFIRMED:${record.backupCode}`;
     if (input.confirmationPhrase !== expectedPhrase) {
       throw new Error(
-        `CONFIRMATION_REQUIRED: Production recovery requires exact confirmation phrase '${expectedPhrase}'.`
+        `SAFETY_LOCK_REJECTED: Production recovery requires exact confirmation phrase '${expectedPhrase}'.`
       );
     }
 

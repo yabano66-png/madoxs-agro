@@ -893,7 +893,8 @@ export function renderWalletPage(props: WalletViewProps): string {
         if (!num || num === 'Pending') return;
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(num).then(() => {
-            alert('Wallet Account Number (' + num + ') copied to clipboard!');
+            if (window.showToast) window.showToast('Wallet Account Number (' + num + ') copied to clipboard!');
+            else console.log('Wallet Account Number (' + num + ') copied to clipboard!');
           }).catch(() => prompt('Wallet Account Number (copy with Ctrl+C):', num));
         } else {
           prompt('Wallet Account Number (copy with Ctrl+C):', num);

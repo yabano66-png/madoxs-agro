@@ -19,6 +19,7 @@ import android.provider.MediaStore
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
+import android.webkit.JavascriptInterface
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.URLUtil
@@ -30,6 +31,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -37,8 +39,12 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.io.File
@@ -61,6 +67,7 @@ class MainActivity : AppCompatActivity() {
         private const val LOCAL_HEALTH_URL = "$LOCAL_BASE_URL/api/v1/health?format=json"
         private const val PREFS_NAME = "NODEJS_MOBILE_PREFS"
         private const val KEY_LAST_UPDATE = "NODEJS_MOBILE_APK_LastUpdateTime"
+        private const val DOUBLE_BACK_EXIT_MS = 2000L
 
         @Volatile
         private var startedNodeAlready = false
@@ -72,6 +79,7 @@ class MainActivity : AppCompatActivity() {
         tmpDir: String
     ): Int
 
+    private lateinit var rootContainer: FrameLayout
     private lateinit var webView: WebView
     private lateinit var swipeRefresh: SwipeRefreshLayout
     private lateinit var pageProgress: ProgressBar
@@ -80,12 +88,25 @@ class MainActivity : AppCompatActivity() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingFileChooserParams: WebChromeClient.FileChooserParams? = null
     private var pendingCameraUri: Uri? = null
     private var pendingGeoOrigin: String? = null
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
     private var hasLoadedFirstPage = false
+    private var lastBackPressedMs = 0L
+
+    @Volatile
+    private var canSwipeRefresh = true
+
     @Volatile
     private var isDestroyedFlag = false
+
+    private inner class AndroidWebBridge {
+        @JavascriptInterface
+        fun setCanRefresh(allowed: Boolean) {
+            canSwipeRefresh = allowed
+        }
+    }
 
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -95,6 +116,14 @@ class MainActivity : AppCompatActivity() {
         pendingGeoCallback?.invoke(pendingGeoOrigin, granted, false)
         pendingGeoOrigin = null
         pendingGeoCallback = null
+    }
+
+    private val cameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        val params = pendingFileChooserParams
+        pendingFileChooserParams = null
+        launchFileChooserInternal(params)
     }
 
     private val fileChooserLauncher = registerForActivityResult(
@@ -134,30 +163,63 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
 
+        rootContainer = findViewById(R.id.rootContainer)
         webView = findViewById(R.id.webView)
         swipeRefresh = findViewById(R.id.swipeRefresh)
         pageProgress = findViewById(R.id.pageProgress)
         splashOverlay = findViewById(R.id.splashOverlay)
         splashStatusText = findViewById(R.id.splashStatusText)
 
+        configureSystemBarInsets()
         configureWebView()
         configureSwipeRefresh()
         configureBackNavigation()
 
-        startEmbeddedNodeAndLoad()
+        startEmbeddedNodeAndLoad(intent)
     }
 
-    private fun startEmbeddedNodeAndLoad() {
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingDeepLink(intent)
+    }
+
+    private fun configureSystemBarInsets() {
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, windowInsets ->
+            val insets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.ime()
+            )
+            view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
+            windowInsets
+        }
+        ViewCompat.requestApplyInsets(rootContainer)
+    }
+
+    private fun handleIncomingDeepLink(intent: Intent?): Boolean {
+        val data = intent?.data ?: return false
+        if (data.scheme == "madoxagro" && data.host == "auth") {
+            val token = data.getQueryParameter("token").orEmpty()
+            val redirectUrl = data.getQueryParameter("redirectUrl").orEmpty().ifBlank { "/dashboard" }
+            if (token.isNotBlank()) {
+                val bridgeUrl = "$LOCAL_BASE_URL/api/v1/auth/android-session?token=${Uri.encode(token)}&redirectUrl=${Uri.encode(redirectUrl)}"
+                webView.loadUrl(bridgeUrl)
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun startEmbeddedNodeAndLoad(launchIntent: Intent?) {
         if (!startedNodeAlready) {
             startedNodeAlready = true
             Thread {
                 val nodeDir = File(filesDir, "nodejs-project").absolutePath
-                if (wasApkUpdated()) {
-                    extractBundledNodeProject(nodeDir)
-                    saveLastUpdateTime()
-                } else if (!File(nodeDir, "main.js").exists()) {
+                if (wasApkUpdated() || !File(nodeDir, "main.js").exists()) {
                     extractBundledNodeProject(nodeDir)
                     saveLastUpdateTime()
                 }
@@ -172,10 +234,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        waitForEmbeddedServerAndLoad()
+        waitForEmbeddedServerAndLoad(launchIntent)
     }
 
-    private fun waitForEmbeddedServerAndLoad() {
+    private fun waitForEmbeddedServerAndLoad(launchIntent: Intent?) {
         Thread {
             val deadlineMs = System.currentTimeMillis() + 30_000L
             while (!isDestroyedFlag && System.currentTimeMillis() < deadlineMs) {
@@ -183,7 +245,9 @@ class MainActivity : AppCompatActivity() {
                     mainHandler.post {
                         if (!isDestroyedFlag) {
                             splashStatusText.text = "Loading Madoxs Agro..."
-                            webView.loadUrl("$LOCAL_BASE_URL/")
+                            if (!handleIncomingDeepLink(launchIntent)) {
+                                webView.loadUrl("$LOCAL_BASE_URL/")
+                            }
                         }
                     }
                     return@Thread
@@ -198,7 +262,9 @@ class MainActivity : AppCompatActivity() {
             mainHandler.post {
                 if (!isDestroyedFlag) {
                     splashStatusText.text = "Finalizing startup..."
-                    webView.loadUrl("$LOCAL_BASE_URL/")
+                    if (!handleIncomingDeepLink(launchIntent)) {
+                        webView.loadUrl("$LOCAL_BASE_URL/")
+                    }
                 }
             }
         }.apply {
@@ -263,6 +329,8 @@ class MainActivity : AppCompatActivity() {
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             cacheMode = WebSettings.LOAD_DEFAULT
         }
+
+        webView.addJavascriptInterface(AndroidWebBridge(), "AndroidAppBridge")
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -389,69 +457,20 @@ class MainActivity : AppCompatActivity() {
                 this@MainActivity.filePathCallback = filePathCallback
                 pendingCameraUri = null
 
-                val contentIntent = try {
-                    fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "*/*"
-                    }
-                } catch (_: Exception) {
-                    Intent(Intent.ACTION_GET_CONTENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "*/*"
-                    }
-                }
-
-                if (fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
-                    contentIntent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                }
-
-                val extraIntents = mutableListOf<Intent>()
+                val acceptsImage = acceptsImages(fileChooserParams)
+                val wantsCapture = fileChooserParams?.isCaptureEnabled == true
                 val hasCameraPerm = ContextCompat.checkSelfPermission(
                     this@MainActivity,
                     Manifest.permission.CAMERA
                 ) == PackageManager.PERMISSION_GRANTED
-                if (hasCameraPerm) {
-                    try {
-                        val photoFile = File.createTempFile("madox_capture_", ".jpg", cacheDir)
-                        val photoUri = FileProvider.getUriForFile(
-                            this@MainActivity,
-                            "${packageName}.fileprovider",
-                            photoFile
-                        )
-                        pendingCameraUri = photoUri
-                        val captureIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
-                            putExtra(MediaStore.EXTRA_OUTPUT, photoUri)
-                            addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                        }
-                        if (captureIntent.resolveActivity(packageManager) != null) {
-                            extraIntents.add(captureIntent)
-                        } else {
-                            pendingCameraUri = null
-                        }
-                    } catch (_: Exception) {
-                        pendingCameraUri = null
-                    }
+
+                if ((acceptsImage || wantsCapture) && !hasCameraPerm) {
+                    pendingFileChooserParams = fileChooserParams
+                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                    return true
                 }
 
-                val chooser = Intent.createChooser(contentIntent, "Select file").apply {
-                    if (extraIntents.isNotEmpty()) {
-                        putExtra(Intent.EXTRA_INITIAL_INTENTS, extraIntents.toTypedArray())
-                    }
-                }
-
-                return try {
-                    fileChooserLauncher.launch(chooser)
-                    true
-                } catch (_: Exception) {
-                    this@MainActivity.filePathCallback = null
-                    pendingCameraUri = null
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Unable to open file picker on this device.",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    false
-                }
+                return launchFileChooserInternal(fileChooserParams)
             }
         }
 
@@ -465,6 +484,7 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
+                canSwipeRefresh = true
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -472,6 +492,7 @@ class MainActivity : AppCompatActivity() {
                 swipeRefresh.isRefreshing = false
                 pageProgress.visibility = View.GONE
                 CookieManager.getInstance().flush()
+                injectAndroidScrollGuard()
 
                 if (url != null && url != "about:blank") {
                     hideSplash()
@@ -491,10 +512,9 @@ class MainActivity : AppCompatActivity() {
                 pageProgress.visibility = View.GONE
 
                 if (!hasLoadedFirstPage) {
-                    // Retry loading once embedded Node finishes binding
                     mainHandler.postDelayed({
                         if (!isDestroyedFlag && !hasLoadedFirstPage) {
-                            waitForEmbeddedServerAndLoad()
+                            waitForEmbeddedServerAndLoad(null)
                         }
                     }, 500L)
                 }
@@ -503,6 +523,140 @@ class MainActivity : AppCompatActivity() {
 
         webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
             downloadFile(url, userAgent, contentDisposition, mimetype)
+        }
+    }
+
+    private fun injectAndroidScrollGuard() {
+        val script = """
+            (function() {
+              if (window.__madoxAndroidScrollGuardInstalled) return;
+              window.__madoxAndroidScrollGuardInstalled = true;
+              function isVisibleModalOpen() {
+                var sb = document.getElementById('mxSidebar');
+                if (sb && sb.classList.contains('open')) return true;
+                var openBackdrop = document.querySelector('.mx-modal-backdrop.open');
+                if (openBackdrop) return true;
+                var fixedOverlays = document.querySelectorAll('[style*="position: fixed"], [style*="position:fixed"]');
+                for (var i = 0; i < fixedOverlays.length; i++) {
+                  var el = fixedOverlays[i];
+                  if (el.id === 'globalAskAiFab' || el.id === 'globalNeedHelpFab') continue;
+                  var cs = window.getComputedStyle(el);
+                  if (cs && cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0') {
+                    return true;
+                  }
+                }
+                return false;
+              }
+              function hasScrolledInnerContainer(target) {
+                var el = target;
+                while (el && el !== document.body && el !== document.documentElement) {
+                  if (el.scrollHeight > el.clientHeight + 2) {
+                    var cs = window.getComputedStyle(el);
+                    if (cs && (cs.overflowY === 'auto' || cs.overflowY === 'scroll')) {
+                      return true;
+                    }
+                  }
+                  el = el.parentElement;
+                }
+                return (window.scrollY || document.documentElement.scrollTop || 0) > 2;
+              }
+              document.addEventListener('touchstart', function(e) {
+                try {
+                  var blocked = isVisibleModalOpen() || hasScrolledInnerContainer(e.target);
+                  if (window.AndroidAppBridge && typeof window.AndroidAppBridge.setCanRefresh === 'function') {
+                    window.AndroidAppBridge.setCanRefresh(!blocked);
+                  }
+                } catch (err) {}
+              }, { passive: true });
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(script, null)
+    }
+
+    private fun acceptsImages(params: WebChromeClient.FileChooserParams?): Boolean {
+        val types = params?.acceptTypes ?: return false
+        return types.any { it.contains("image", ignoreCase = true) || it == "*/*" }
+    }
+
+    private fun launchFileChooserInternal(fileChooserParams: WebChromeClient.FileChooserParams?): Boolean {
+        val acceptsImage = acceptsImages(fileChooserParams)
+        val wantsCapture = fileChooserParams?.isCaptureEnabled == true
+        val hasCameraPerm = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+
+        var captureIntent: Intent? = null
+        if ((acceptsImage || wantsCapture) && hasCameraPerm) {
+            try {
+                val photoDir = File(cacheDir, "camera_photos").apply { mkdirs() }
+                val photoFile = File.createTempFile("madox_capture_", ".jpg", photoDir)
+                val photoUri = FileProvider.getUriForFile(
+                    this,
+                    "${packageName}.fileprovider",
+                    photoFile
+                )
+                pendingCameraUri = photoUri
+                val candidate = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                    putExtra(MediaStore.EXTRA_OUTPUT, photoUri)
+                    addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                if (candidate.resolveActivity(packageManager) != null) {
+                    captureIntent = candidate
+                } else {
+                    pendingCameraUri = null
+                }
+            } catch (_: Exception) {
+                pendingCameraUri = null
+            }
+        }
+
+        if (wantsCapture && captureIntent != null) {
+            return try {
+                fileChooserLauncher.launch(captureIntent)
+                true
+            } catch (_: Exception) {
+                pendingCameraUri = null
+                false
+            }
+        }
+
+        val contentIntent = try {
+            fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = if (acceptsImage) "image/*" else "*/*"
+            }
+        } catch (_: Exception) {
+            Intent(Intent.ACTION_GET_CONTENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = if (acceptsImage) "image/*" else "*/*"
+            }
+        }
+
+        if (fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
+            contentIntent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+
+        val chooser = Intent.createChooser(contentIntent, "Select file").apply {
+            if (captureIntent != null) {
+                putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(captureIntent))
+            }
+        }
+
+        return try {
+            fileChooserLauncher.launch(chooser)
+            true
+        } catch (_: Exception) {
+            filePathCallback?.onReceiveValue(null)
+            filePathCallback = null
+            pendingCameraUri = null
+            Toast.makeText(
+                this,
+                "Unable to open file picker on this device.",
+                Toast.LENGTH_SHORT
+            ).show()
+            false
         }
     }
 
@@ -522,17 +676,25 @@ class MainActivity : AppCompatActivity() {
                     downloadFile(uri.toString(), webView.settings.userAgentString, "", "application/octet-stream")
                     return true
                 }
+                if ((path == "/api/v1/auth/google/initiate" || path == "/auth/google") &&
+                    uri.getQueryParameter("platform") != "android"
+                ) {
+                    val androidUri = uri.buildUpon().appendQueryParameter("platform", "android").build()
+                    webView.loadUrl(androidUri.toString())
+                    return true
+                }
                 if (webView.url != uri.toString()) {
                     webView.loadUrl(uri.toString())
                 }
                 return true
             }
-            if (host.endsWith("google.com") || host.endsWith("googleusercontent.com")) {
-                val path = uri.path ?: ""
-                if (path.contains("oauth", ignoreCase = true) || host.startsWith("accounts.")) {
-                    return false
-                }
+
+            // Open Google OAuth in Chrome Custom Tabs so Google does not return 403 disallowed_useragent
+            if (host == "accounts.google.com" || host.endsWith(".google.com")) {
+                openCustomTab(uri)
+                return true
             }
+
             openExternalIntent(uri)
             return true
         }
@@ -540,9 +702,20 @@ class MainActivity : AppCompatActivity() {
         return false
     }
 
+    private fun openCustomTab(uri: Uri) {
+        try {
+            val customTabsIntent = CustomTabsIntent.Builder()
+                .setShowTitle(true)
+                .build()
+            customTabsIntent.launchUrl(this, uri)
+        } catch (_: Exception) {
+            openExternalIntent(uri)
+        }
+    }
+
     private fun configureSwipeRefresh() {
         swipeRefresh.setColorSchemeResources(R.color.madox_emerald, R.color.madox_forest)
-        swipeRefresh.setOnChildScrollUpCallback { _, _ -> webView.scrollY > 0 }
+        swipeRefresh.setOnChildScrollUpCallback { _, _ -> !canSwipeRefresh || webView.scrollY > 0 }
         swipeRefresh.setOnRefreshListener {
             if (webView.url.isNullOrBlank() || webView.url == "about:blank") {
                 webView.loadUrl("$LOCAL_BASE_URL/")
@@ -555,11 +728,64 @@ class MainActivity : AppCompatActivity() {
     private fun configureBackNavigation() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (webView.canGoBack()) {
-                    webView.goBack()
-                } else {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
+                val closeUiScript = """
+                    (function() {
+                      var sb = document.getElementById('mxSidebar');
+                      if (sb && sb.classList.contains('open')) {
+                        if (typeof toggleSidebar === 'function') toggleSidebar();
+                        else {
+                          sb.classList.remove('open');
+                          var bd = document.getElementById('mxSidebarBackdrop');
+                          if (bd) bd.classList.remove('open');
+                        }
+                        return 'CLOSED';
+                      }
+                      var openModal = document.querySelector('.mx-modal-backdrop.open');
+                      if (openModal) {
+                        openModal.classList.remove('open');
+                        return 'CLOSED';
+                      }
+                      var modalIds = ['askAiModal', 'mp-cart-modal', 'mp-detail-modal', 'profile-verify-modal', 'reviewSummaryModal', 'googleSetupModal'];
+                      for (var i = 0; i < modalIds.length; i++) {
+                        var m = document.getElementById(modalIds[i]);
+                        if (m && window.getComputedStyle(m).display !== 'none') {
+                          m.style.display = 'none';
+                          return 'CLOSED';
+                        }
+                      }
+                      var fixed = document.querySelectorAll('[style*="position: fixed"], [style*="position:fixed"]');
+                      for (var j = 0; j < fixed.length; j++) {
+                        var el = fixed[j];
+                        if (el.id === 'globalAskAiFab' || el.id === 'globalNeedHelpFab') continue;
+                        if (window.getComputedStyle(el).display !== 'none') {
+                          el.style.display = 'none';
+                          return 'CLOSED';
+                        }
+                      }
+                      return 'NONE';
+                    })();
+                """.trimIndent()
+
+                webView.evaluateJavascript(closeUiScript) { result ->
+                    if (result != null && result.contains("CLOSED")) {
+                        return@evaluateJavascript
+                    }
+                    if (webView.canGoBack()) {
+                        webView.goBack()
+                    } else {
+                        val now = System.currentTimeMillis()
+                        if (now - lastBackPressedMs <= DOUBLE_BACK_EXIT_MS) {
+                            isEnabled = false
+                            onBackPressedDispatcher.onBackPressed()
+                        } else {
+                            lastBackPressedMs = now
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Press back again to exit",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
                 }
             }
         })

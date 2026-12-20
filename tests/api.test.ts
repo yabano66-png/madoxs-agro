@@ -231,4 +231,128 @@ describe('MATIP REST API Server Endpoints', () => {
     assert.ok(html.includes('Abuja Central Terminal'));
     assert.ok(html.includes('Total Physical On-Hand'));
   });
+
+  it('Farmer Account registration and Farm Verification workflow', async () => {
+    const farmerEmail = `farmer_${Date.now()}@example.com`;
+    const farmerPhone = `+23480${Math.floor(10000000 + Math.random() * 90000000)}`;
+
+    // 1. Register Farmer Account
+    const regRes = await fetch(`${baseUrl}/api/v1/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        firstName: 'Musa',
+        lastName: 'Danladi',
+        email: farmerEmail,
+        phoneNumber: farmerPhone,
+        password: 'Password123!',
+        confirmPassword: 'Password123!',
+        accountType: 'FARMER',
+        country: 'Nigeria',
+        state: 'Kaduna',
+        address: 'Zaria Farm Settlement',
+        termsAccepted: true
+      })
+    });
+    assert.strictEqual(regRes.status, 201);
+    const regData = await regRes.json() as any;
+    assert.strictEqual(regData.success, true);
+    assert.strictEqual(regData.user.accountType, 'FARMER');
+
+    const farmerUid = regData.user.userId;
+    const otpCode = regData.devOtpCode || '111111';
+
+    // 2. Verify OTP
+    const otpRes = await fetch(`${baseUrl}/api/v1/auth/verify-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: farmerUid, code: otpCode })
+    });
+    assert.strictEqual(otpRes.status, 200);
+    const otpData = await otpRes.json() as any;
+    assert.strictEqual(otpData.success, true);
+    const farmerToken = otpData.session.token;
+    assert.ok(otpData.session.roles.includes('FARMER'));
+    assert.ok(otpData.session.roles.includes('BUYER'));
+
+    // 3. GET /farm-verification HTML page
+    const pageRes = await fetch(`${baseUrl}/farm-verification`, {
+      headers: { 'Authorization': `Bearer ${farmerToken}` }
+    });
+    assert.strictEqual(pageRes.status, 200);
+    const pageHtml = await pageRes.text();
+    assert.ok(pageHtml.includes('Farm Verification'));
+    assert.ok(pageHtml.includes('Farm Information'));
+    assert.ok(pageHtml.includes('Capture Current Farm Location'));
+    assert.ok(pageHtml.includes('Farmer Face Photograph'));
+
+    // 4. POST /api/v1/farmer/verification
+    const submitRes = await fetch(`${baseUrl}/api/v1/farmer/verification`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${farmerToken}`
+      },
+      body: JSON.stringify({
+        farmName: 'Danladi Grain Farms',
+        farmType: 'Crop Farming',
+        farmAddress: 'Km 5 Zaria Road',
+        state: 'Kaduna',
+        lga: 'Zaria',
+        farmSize: 12.5,
+        sizeUnit: 'HECTARES',
+        cropsOrLivestock: 'Maize, Sorghum, Cowpea',
+        gpsLocation: {
+          latitude: 11.0855,
+          longitude: 7.7199,
+          accuracyMeters: 8,
+          capturedAt: new Date().toISOString()
+        }
+      })
+    });
+    assert.strictEqual(submitRes.status, 200);
+    const submitData = await submitRes.json() as any;
+    assert.strictEqual(submitData.success, true);
+    assert.strictEqual(submitData.record.status, 'SUBMITTED');
+    assert.strictEqual(submitData.record.farmName, 'Danladi Grain Farms');
+    const verifId = submitData.record.verificationId;
+
+    // 5. GET /api/v1/farmer/verification
+    const getRes = await fetch(`${baseUrl}/api/v1/farmer/verification`, {
+      headers: { 'Authorization': `Bearer ${farmerToken}` }
+    });
+    assert.strictEqual(getRes.status, 200);
+    const getData = await getRes.json() as any;
+    assert.strictEqual(getData.success, true);
+    assert.strictEqual(getData.record.verificationId, verifId);
+
+    // 6. Admin Review: Approve verification
+    const adminToken = 'tok_api_admin_' + Date.now();
+    repo.saveSession({
+      token: adminToken,
+      userId: 'usr_api_wh_admin',
+      partyId: treasuryId,
+      roles: ['MADOX_ADMIN'],
+      createdAt: new Date().toISOString(),
+      lastActivityAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 86400000).toISOString()
+    });
+
+    const reviewRes = await fetch(`${baseUrl}/api/v1/farmer/verification/review`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${adminToken}`
+      },
+      body: JSON.stringify({
+        verificationId: verifId,
+        status: 'VERIFIED',
+        reviewerFeedback: 'Land coordinates and crops verified by Kaduna field office.'
+      })
+    });
+    assert.strictEqual(reviewRes.status, 200);
+    const reviewData = await reviewRes.json() as any;
+    assert.strictEqual(reviewData.success, true);
+    assert.strictEqual(reviewData.record.status, 'VERIFIED');
+  });
 });

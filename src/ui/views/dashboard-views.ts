@@ -309,13 +309,6 @@ export function renderDashboardPage(data: RoleDashboardData): string {
   const roleActions = `
     <div style="display: flex; align-items: center; gap: 0.5rem;">
       ${renderButton({
-        label: 'View Profile',
-        href: '/profile',
-        variant: 'secondary',
-        size: 'sm',
-        icon: 'user'
-      })}
-      ${renderButton({
         label: 'Digital Wallet',
         href: '/wallet',
         variant: 'primary',

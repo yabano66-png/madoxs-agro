@@ -566,7 +566,7 @@ export function renderNotFoundPage(params: {
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>404 Not Found — Madox MAIP</title>
   <style>
     body { margin:0; font-family: system-ui, -apple-system, sans-serif; background:#07130E; color:#F3F6F4; display:flex; align-items:center; justify-content:center; min-height:100vh; }

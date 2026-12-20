@@ -23,7 +23,7 @@ export * from './components/charts.ts';
 export * from './components/shell.ts';
 
 // Re-export unified page view renderers
-export { renderHomePage, renderSystemHealthPage } from './views/public-views.ts';
+export { renderHomePage, renderSystemHealthPage, renderTermsPage, renderPrivacyPage } from './views/public-views.ts';
 export {
   renderLoginPage,
   renderRegisterPage,
@@ -41,7 +41,7 @@ export {
 export { renderProfilePage } from './views/profile-views.ts';
 export { renderDashboardPage } from './views/dashboard-views.ts';
 export { renderWalletPage } from './views/wallet-views.ts';
-export { renderAdminUsersPage, renderAdminAuditPage } from './views/admin-views.ts';
+export { renderAdminUsersPage, renderAdminAuditPage, renderAdminSlideshowPage } from './views/admin-views.ts';
 export { renderOrganizationDashboard, renderProjectDashboard } from './views/org-project-views.ts';
 export { renderFieldOfficerDashboard } from './views/field-officer-views.ts';
 export { renderParticipantDashboard } from './views/participant-views.ts';

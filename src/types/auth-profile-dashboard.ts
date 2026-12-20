@@ -52,7 +52,7 @@ export interface UserAccount {
   createdAt: string;
   updatedAt: string;
   lastLoginAt?: string;
-  accountType?: 'PERSONAL' | 'VENDOR' | 'ORGANIZATION' | string;
+  accountType?: 'PERSONAL' | 'VENDOR' | 'ORGANIZATION' | 'FARMER' | string;
   organizationId?: string;
   googleId?: string; // Stable Google OpenID Connect 'sub' identifier
   googleProfilePicture?: string;
@@ -206,7 +206,7 @@ export interface RegisterInput {
   city?: string;
   address?: string;
   initialRole?: RoleCode;
-  accountType?: 'PERSONAL' | 'VENDOR' | 'ORGANIZATION' | string;
+  accountType?: 'PERSONAL' | 'VENDOR' | 'ORGANIZATION' | 'FARMER' | string;
   termsAccepted?: boolean;
   termsVersion?: string;
   invitationToken?: string;
@@ -374,7 +374,7 @@ export interface OrganizationMembership {
 export interface UserProfileView {
   userId: string;
   partyId: string;
-  accountType?: 'PERSONAL' | 'VENDOR' | 'ORGANIZATION' | string;
+  accountType?: 'PERSONAL' | 'VENDOR' | 'ORGANIZATION' | 'FARMER' | string;
   identityVerification?: {
     method: 'NIN' | 'BVN';
     idNumber: string;

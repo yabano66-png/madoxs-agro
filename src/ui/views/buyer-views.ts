@@ -19,6 +19,11 @@ export function renderBuyerDashboard(data: any, userContext: any): string {
   const availableWalletBalance = wallet ? wallet.availableBalance : 0;
   const walletAccountNumber = wallet?.accountNumber || '';
 
+  const isFarmer = userContext?.accountType === 'FARMER' ||
+    userContext?.activeRole === 'FARMER' ||
+    userContext?.roles?.includes('FARMER');
+  const accountTitle = isFarmer ? 'Farmer Personal Account' : 'Buyer Personal Account';
+
   const isUnverifiedPersonal =
     userContext?.accountType === 'PERSONAL' &&
     (!userContext?.identityVerification || userContext.identityVerification.status !== 'VERIFIED');
@@ -75,12 +80,39 @@ export function renderBuyerDashboard(data: any, userContext: any): string {
       <section id="ptab_panel_dashboard" class="personal-tab-panel" style="display: ${resolvedTab === 'dashboard' ? 'flex' : 'none'}; flex-direction: column; gap: 1.5rem;">
         <header style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
           <div>
-            <h2 style="margin: 0; font-size: 1.75rem; color: var(--mx-text-heading);">${escapeHtml(userContext?.fullName || 'Personal Account')}</h2>
+            <h2 style="margin: 0; font-size: 1.75rem; color: var(--mx-text-heading);">${escapeHtml(userContext?.fullName || accountTitle)}</h2>
             <p style="margin: 0.25rem 0 0 0; color: var(--mx-text-muted);">
-              Personal Account &bull; Buyer / Customer Panel &bull; Discover verified commodities, place orders, and manage wallet transfers.
+              ${accountTitle} &bull; ${isFarmer ? 'Farm operations, personal orders, wallet transfers, and agricultural inputs.' : 'Buyer / Customer Panel &bull; Discover verified commodities, place orders, and manage wallet transfers.'}
             </p>
           </div>
+          ${isFarmer ? `
+          <div>
+            <a href="/apply-vendor" class="mx-btn mx-btn-primary" style="background: #137749; text-decoration: none; font-weight: 700; display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.65rem 1.25rem; border-radius: 8px;">
+              ${renderIcon('award', { size: 18 })}
+              <span>Apply to Become a Vendor</span> &rarr;
+            </a>
+          </div>
+          ` : ''}
         </header>
+
+        ${isFarmer ? `
+        <!-- Commercial Vendor Opportunity Banner (Farmer Only) -->
+        <div style="background: linear-gradient(135deg, #064E3B 0%, #047857 100%); border-radius: 12px; padding: 1.35rem 1.65rem; color: #ffffff; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);">
+          <div>
+            <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.35rem;">
+              <span class="mx-badge" style="background: rgba(255,255,255,0.2); color: #ffffff; font-weight: 700; border: 1px solid rgba(255,255,255,0.3); font-size: 0.75rem;">Tier 3 (TR3) Commercial Upgrade</span>
+              <strong style="font-size: 1.15rem;">Want to sell your harvest on Madoxs Agro?</strong>
+            </div>
+            <p style="margin: 0; opacity: 0.92; font-size: 0.875rem; max-width: 650px; line-height: 1.5;">
+              Upgrade your Farmer Personal Account to an authorized Tier 3 (TR3) Commercial Vendor to post commodities, manage warehouse stock, and receive direct escrow payouts.
+            </p>
+          </div>
+          <a href="/apply-vendor" class="mx-btn" style="background: #ffffff; color: #064E3B; font-weight: 700; padding: 0.75rem 1.35rem; border-radius: 8px; text-decoration: none; display: inline-flex; align-items: center; gap: 0.5rem; white-space: nowrap;">
+            <span>Apply to Become a Vendor</span>
+            &rarr;
+          </a>
+        </div>
+        ` : ''}
 
         <!-- Top Metrics Cards -->
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
@@ -678,7 +710,8 @@ export function renderBuyerDashboard(data: any, userContext: any): string {
         if (!num || num === 'Pending') return;
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(num).then(function() {
-            alert('Wallet Account Number (' + num + ') copied to clipboard!');
+            if (window.showToast) window.showToast('Wallet Account Number (' + num + ') copied to clipboard!');
+            else console.log('Wallet Account Number (' + num + ') copied to clipboard!');
           }).catch(function() { prompt('Wallet Account Number (copy with Ctrl+C):', num); });
         } else {
           prompt('Wallet Account Number (copy with Ctrl+C):', num);
@@ -1253,12 +1286,12 @@ export function renderBuyerDashboard(data: any, userContext: any): string {
   `;
 
   return renderAppShell({
-    title: 'Personal Account Dashboard',
-    description: 'Personal Account Workspace',
+    title: `${accountTitle} Dashboard`,
+    description: `${accountTitle} Workspace`,
     activeNavId: resolvedNavId,
     user: {
       ...userContext,
-      accountType: 'PERSONAL'
+      accountType: userContext?.accountType || 'PERSONAL'
     },
     content
   });

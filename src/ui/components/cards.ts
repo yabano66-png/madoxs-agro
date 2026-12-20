@@ -56,11 +56,23 @@ export interface CardProps {
   subtitle?: string;
   icon?: IconName;
   actions?: string;
-  content: string;
+  content?: string;
+  value?: string | number;
+  status?: 'success' | 'warning' | 'danger' | 'info' | 'neutral';
   className?: string;
 }
 
 export function renderCard(props: CardProps): string {
+  if (props.content === undefined && props.value !== undefined) {
+    return renderKpiCard({
+      label: props.title || '',
+      value: props.value,
+      subtitle: props.subtitle,
+      status: props.status && props.status !== 'neutral' ? props.status : undefined,
+      icon: props.icon
+    });
+  }
+
   const hasHeader = props.title || props.actions;
 
   const headerMarkup = hasHeader ? `
@@ -79,7 +91,7 @@ export function renderCard(props: CardProps): string {
   return `
     <div class="mx-card ${props.className || ''}">
       ${headerMarkup}
-      <div class="mx-card-content">${props.content}</div>
+      <div class="mx-card-content">${props.content ?? ''}</div>
     </div>
   `;
 }

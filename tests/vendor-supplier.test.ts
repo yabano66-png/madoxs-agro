@@ -16,8 +16,14 @@ describe('MATIP Module 18 — Vendor & Supplier Panel', () => {
 
   test('setup test environment', () => {
     supplierContext = {
-      user: { userId: 'usr_sup', personId: 'per_sup', partyId: 'pty_sup' } as any,
-      party: { partyId: 'pty_sup', legalName: 'AgriSupply Ltd' } as any,
+      user: {
+        userId: 'usr_sup',
+        personId: 'per_sup',
+        partyId: 'pty_sup',
+        isIdentityVerified: true,
+        identityVerification: { status: 'VERIFIED', verified: true, verifiedAt: new Date().toISOString() }
+      } as any,
+      party: { partyId: 'pty_sup', legalName: 'AgriSupply Ltd', kycStatus: 'VERIFIED', kycTier: 'TIER_2_GOVT_ID' } as any,
       session: { token: 'tok_sup', userId: 'usr_sup', partyId: 'pty_sup', roles: ['SUPPLIER'] } as any,
       roles: ['SUPPLIER'],
       organization: { organizationId: 'pty_sup', role: 'MANAGER' } as any

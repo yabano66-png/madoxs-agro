@@ -130,6 +130,8 @@ export interface BackupRecord {
   completedAt?: string;
   durationMs?: number;
   sanitizedErrorSummary?: string;
+  failureReason?: string;
+  secretsRedacted?: boolean;
 }
 
 export interface BackupRetentionPolicyConfig {

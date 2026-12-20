@@ -74,7 +74,7 @@ export function renderQualityDashboard(data: QualityDashboardData, userContext: 
             ${renderIcon('package', { size: 16 })}
             <span>Physical Inventory</span>
           </button>
-          <button class="mx-btn mx-btn-primary" onclick="alert('Use POST /api/v1/quality/inspections to request automated inspection')" style="display: inline-flex; align-items: center; gap: 0.4rem;">
+          <button class="mx-btn mx-btn-primary" onclick="if(window.showToast)window.showToast('Use POST /api/v1/quality/inspections to request automated inspection');else console.log('Request inspection');" style="display: inline-flex; align-items: center; gap: 0.4rem;">
             ${renderIcon('plus', { size: 16 })}
             <span>Request Inspection</span>
           </button>
@@ -235,8 +235,8 @@ export function renderInspectionDetailView(
         </div>
         <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
           <a href="/inventory/traceability/${inspection.lotId}" class="mx-btn mx-btn--secondary" style="text-decoration: none;">View Lot Traceability</a>
-          ${inspection.status === 'UNDER_REVIEW' ? `<button class="mx-btn mx-btn--primary" onclick="alert('Approve inspection via POST /api/v1/quality/inspections/${inspection.inspectionId}/review')">Approve Inspection</button>` : ''}
-          ${inspection.status === 'QUARANTINED' ? `<button class="mx-btn mx-btn--danger" onclick="alert('Release quarantine via POST /api/v1/quality/inspections/${inspection.inspectionId}/release-quarantine')">Release Quarantine</button>` : ''}
+          ${inspection.status === 'UNDER_REVIEW' ? `<button class="mx-btn mx-btn--primary" onclick="if(window.showToast)window.showToast('Approve inspection via POST /api/v1/quality/inspections/${inspection.inspectionId}/review');else console.log('Approve inspection');">Approve Inspection</button>` : ''}
+          ${inspection.status === 'QUARANTINED' ? `<button class="mx-btn mx-btn--danger" onclick="if(window.showToast)window.showToast('Release quarantine via POST /api/v1/quality/inspections/${inspection.inspectionId}/release-quarantine');else console.log('Release quarantine');">Release Quarantine</button>` : ''}
         </div>
       </div>
 

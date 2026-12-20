@@ -22,7 +22,7 @@ async function seedVerifiedAccount(input: {
   phoneNumber: string;
   password: string;
   role: RoleCode;
-  accountType?: 'PERSONAL' | 'VENDOR' | 'ORGANIZATION';
+  accountType?: 'PERSONAL' | 'VENDOR' | 'ORGANIZATION' | 'FARMER';
   extraRoles?: RoleCode[];
 }) {
   const existingUser = repo.getUserByEmail(input.email);
@@ -31,10 +31,12 @@ async function seedVerifiedAccount(input: {
     existingUser.onboardingCompleted = true;
     existingUser.onboardingStep = 'COMPLETED';
     existingUser.failedLoginAttempts = 0;
-    existingUser.lockedUntil = null;
-    if (input.accountType && !existingUser.accountType) {
+    if (input.accountType) {
       existingUser.accountType = input.accountType;
     }
+    const { hash, salt } = AuthService.hashPassword(input.password);
+    existingUser.passwordHash = hash;
+    existingUser.salt = salt;
     repo.saveUser(existingUser);
     const existingParty = repo.getParty(existingUser.partyId);
     if (existingParty) {
@@ -164,7 +166,8 @@ async function bootstrap() {
     phoneNumber: '+2348011223344',
     password: 'FarmerPassword2026!',
     role: 'FARMER',
-    accountType: 'VENDOR'
+    accountType: 'PERSONAL',
+    extraRoles: ['BUYER']
   });
 
   const orgAdminReg = await seedVerifiedAccount({

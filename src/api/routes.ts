@@ -50,7 +50,11 @@ import { BackgroundJobsWorkflowService } from '../services/background-jobs-workf
 import { BackupDisasterRecoveryService } from '../services/backup-disaster-recovery-service.ts';
 import { MobileSyncService } from '../services/mobile-sync-service.ts';
 import { MarketReadinessService } from '../services/market-readiness-service.ts';
+import { AskAiService } from '../services/ask-ai-service.ts';
 import { renderMobileFieldCompanionPage } from '../ui/views/mobile-field-views.ts';
+import { renderFarmVerificationPage } from '../ui/views/farm-verification-views.ts';
+import { renderApplyVendorPage } from '../ui/views/apply-vendor-views.ts';
+import { renderAskAiChatPage } from '../ui/views/ask-ai-views.ts';
 import type { ActionCode, ResourceCode } from '../types/authorization.ts';
 import {
   renderHomePage,
@@ -62,6 +66,8 @@ import {
   renderIdentityVerifiedPage,
   renderOtpPage,
   renderLoginPage,
+  renderTermsPage,
+  renderPrivacyPage,
   renderForgotPasswordPage,
   renderResetPasswordPage,
   renderOnboardingPage,
@@ -71,6 +77,7 @@ import {
   renderWalletPage,
   renderAdminUsersPage,
   renderAdminAuditPage,
+  renderAdminSlideshowPage,
   renderOrganizationDashboard,
   renderProjectDashboard,
   renderFieldOfficerDashboard,
@@ -190,6 +197,7 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
   });
   const mobileSyncService = new MobileSyncService(repo);
   const marketReadinessService = new MarketReadinessService(repo, authzService);
+  const askAiService = new AskAiService(repo);
   const googleOAuthStates = new Map<string, { mode: string; returnUrl: string; accountType: string; createdAt: number }>();
 
   return http.createServer(async (req, res) => {
@@ -329,7 +337,7 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
         return sendHtml(200, renderHomePage());
       }
       if (method === 'GET' && url.pathname === '/register') {
-        return sendHtml(200, renderRegisterPage());
+        return sendHtml(200, renderRegisterPage(repo.getActiveSlideImages()));
       }
       if (method === 'GET' && (url.pathname === '/choose-language' || url.pathname === '/language')) {
         const session = ensureSessionForUserId(url.searchParams.get('userId'));
@@ -436,10 +444,16 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
       if (method === 'GET' && url.pathname === '/verify-otp') {
         return sendHtml(200, renderOtpPage());
       }
-      if (method === 'GET' && url.pathname === '/login') {
-        return sendHtml(200, renderLoginPage());
+      if (method === 'GET' && url.pathname === '/terms') {
+        return sendHtml(200, renderTermsPage());
       }
-      if (method === 'GET' && url.pathname === '/logout') {
+      if (method === 'GET' && url.pathname === '/privacy') {
+        return sendHtml(200, renderPrivacyPage());
+      }
+      if (method === 'GET' && url.pathname === '/login') {
+        return sendHtml(200, renderLoginPage(repo.getActiveSlideImages()));
+      }
+      if (method === 'GET' && (url.pathname === '/logout' || url.pathname === '/auth/logout')) {
         const token = getSessionToken();
         if (token) {
           try { authService.logout(token); } catch {}
@@ -447,6 +461,27 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
         clearSessionCookie();
         res.writeHead(302, {
           Location: '/login?loggedOut=true',
+          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate'
+        });
+        return res.end();
+      }
+      if (method === 'GET' && (url.pathname === '/logout-all' || url.pathname === '/auth/logout-all')) {
+        const token = getSessionToken();
+        const session = getAuthSession();
+        if (session) {
+          try { authService.revokeAllSessions(session.userId); } catch {}
+        } else if (token) {
+          const s = repo.getSession(token);
+          if (s) {
+            try { authService.revokeAllSessions(s.userId); } catch {}
+          }
+        }
+        if (token) {
+          try { authService.logout(token); } catch {}
+        }
+        clearSessionCookie();
+        res.writeHead(302, {
+          Location: '/login?loggedOutAll=true',
           'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate'
         });
         return res.end();
@@ -503,22 +538,58 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
         return sendHtml(200, renderOnboardingPage());
       }
       if (method === 'GET' && url.pathname === '/profile') {
-        const session = getAuthSession();
-        if (!session) {
-          res.writeHead(302, { Location: `/login?returnUrl=${encodeURIComponent(url.pathname + url.search)}` });
-          return res.end();
+        try {
+          const session = getAuthSession();
+          if (!session) {
+            res.writeHead(302, { Location: `/login?returnUrl=${encodeURIComponent(url.pathname + url.search)}` });
+            return res.end();
+          }
+          const user = repo.getUser(session.userId);
+          if (!user) {
+            res.writeHead(302, { Location: '/login' });
+            return res.end();
+          }
+          const profile = profileService.getUserProfile(user.userId);
+          return sendHtml(200, renderProfilePage(profile));
+        } catch (err: any) {
+          console.error('Error rendering profile page:', err);
+          return sendHtml(500, `<h1>Error loading profile</h1><p>${err.message}</p><p><a href="/dashboard">Return to Dashboard</a></p>`);
         }
-        const user = repo.getUser(session.userId);
-        if (!user) {
-          res.writeHead(302, { Location: '/login' });
-          return res.end();
+      }
+      if (method === 'GET' && (url.pathname === '/chat' || url.pathname === '/ask-ai')) {
+        try {
+          const session = getAuthSession();
+          if (!session) {
+            res.writeHead(302, { Location: `/login?returnUrl=${encodeURIComponent(url.pathname + url.search)}` });
+            return res.end();
+          }
+          const user = repo.getUser(session.userId);
+          if (!user) {
+            res.writeHead(302, { Location: '/login' });
+            return res.end();
+          }
+          const party = user.partyId ? repo.getParty(user.partyId) : undefined;
+          const userRole = (party?.roles && party.roles.length > 0 ? party.roles[0] : session?.roles?.[0]) || 'BUYER';
+          return sendHtml(200, renderAskAiChatPage({
+            user: {
+              userId: user.userId,
+              partyId: user.partyId,
+              firstName: user.firstName,
+              lastName: user.lastName,
+              fullName: `${user.firstName} ${user.lastName}`.trim(),
+              email: user.email,
+              accountType: user.accountType,
+              roles: party?.roles || session.roles,
+              role: userRole,
+              activeRole: userRole
+            },
+            userRole,
+            initialQuery: url.searchParams.get('q') || undefined
+          }));
+        } catch (err: any) {
+          console.error('Error rendering Ask AI Chat page:', err);
+          return sendHtml(500, `<h1>Error loading Ask AI Chat</h1><p>${err.message}</p><p><a href="/dashboard">Return to Dashboard</a></p>`);
         }
-        if (user.accountStatus === 'UNVERIFIED') {
-          res.writeHead(302, { Location: `/verify-otp?userId=${user.userId}` });
-          return res.end();
-        }
-        const profile = profileService.getUserProfile(user.userId);
-        return sendHtml(200, renderProfilePage(profile));
       }
       if (method === 'GET' && url.pathname === '/unauthorized') {
         const session = getAuthSession();
@@ -568,6 +639,14 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
               identityVerification: context.user.identityVerification
             }));
           }
+        }
+        if (!requestedRole && (user.accountType === 'ORGANIZATION' || party?.roles?.includes('ORGANIZATION_ADMIN') || party?.roles?.includes('COOPERATIVE')) && !party?.roles?.includes('MADOX_ADMIN')) {
+          res.writeHead(302, { Location: '/organization' });
+          return res.end();
+        }
+        if (!requestedRole && (user.accountType === 'PERSONAL' || user.accountType === 'FARMER') && !party?.roles?.includes('MADOX_ADMIN')) {
+          res.writeHead(302, { Location: '/buyer-workspace' });
+          return res.end();
         }
         try {
           const dashboard = dashboardService.getDashboard(user.userId, requestedRole);
@@ -713,6 +792,131 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
           }
           return sendHtml(403, renderUnauthorizedPage({ userRole, requiredRoles: ['MADOX_ADMIN'] }));
         }
+      }
+
+      // ==========================================
+      // SUPER ADMIN: AUTH SLIDESHOW MANAGER
+      // ==========================================
+      if (method === 'GET' && url.pathname === '/admin/slideshow') {
+        try {
+          const authContext = requirePermission('manage', 'platform');
+          const noticeMsg = url.searchParams.get('msg');
+          let notice: { type: 'success' | 'error' | 'info'; text: string } | undefined;
+          if (noticeMsg === 'added') notice = { type: 'success', text: 'Picture added to slideshow successfully.' };
+          else if (noticeMsg === 'updated') notice = { type: 'success', text: 'Slideshow picture updated successfully.' };
+          else if (noticeMsg === 'deleted') notice = { type: 'success', text: 'Picture deleted from slideshow.' };
+          else if (noticeMsg === 'reset') notice = { type: 'success', text: 'Slideshow reset to default agricultural gallery.' };
+
+          return sendHtml(200, renderAdminSlideshowPage(repo.getAllSlideImages(), {
+            fullName: `${authContext.user.firstName} ${authContext.user.lastName}`,
+            roles: authContext.roles,
+            partyId: authContext.user.partyId
+          }, notice));
+        } catch (err: any) {
+          const userRole = getAuthSession()?.roles[0] || 'GUEST';
+          if (err.message.includes('Authentication required')) {
+            res.writeHead(302, { Location: `/login?returnUrl=/admin/slideshow` });
+            return res.end();
+          }
+          return sendHtml(403, renderUnauthorizedPage({ userRole, requiredRoles: ['MADOX_ADMIN'] }));
+        }
+      }
+
+      if (method === 'POST' && (url.pathname === '/admin/slideshow/add' || url.pathname === '/api/v1/admin/slideshow')) {
+        try {
+          const authContext = requirePermission('manage', 'platform');
+          const body = await readBody();
+          if (!body.imageUrl || !body.title) {
+            return sendJson(400, { error: 'Image URL and title are required.' });
+          }
+          const newSlide = repo.saveSlideImage({
+            id: `slide_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+            category: body.category || 'other',
+            title: body.title.trim(),
+            subtitle: (body.subtitle || '').trim(),
+            imageUrl: body.imageUrl.trim(),
+            order: parseInt(body.order, 10) || (repo.getAllSlideImages().length + 1),
+            isActive: body.isActive !== false && body.isActive !== 'false',
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          });
+          return sendJson(201, { success: true, slide: newSlide });
+        } catch (err: any) {
+          return sendJson(err.message.includes('permission') || err.message.includes('Authentication') ? 403 : 500, { error: err.message });
+        }
+      }
+
+      if ((method === 'POST' || method === 'PUT') && url.pathname.startsWith('/admin/slideshow/') && url.pathname.endsWith('/edit')) {
+        try {
+          const authContext = requirePermission('manage', 'platform');
+          const parts = url.pathname.split('/');
+          const id = decodeURIComponent(parts[3]);
+          const existing = repo.getSlideImage(id);
+          if (!existing) {
+            return sendJson(404, { error: 'Slide not found.' });
+          }
+          const body = await readBody();
+          const updated = repo.saveSlideImage({
+            ...existing,
+            category: body.category || existing.category,
+            title: body.title !== undefined ? body.title.trim() : existing.title,
+            subtitle: body.subtitle !== undefined ? body.subtitle.trim() : existing.subtitle,
+            imageUrl: body.imageUrl !== undefined ? body.imageUrl.trim() : existing.imageUrl,
+            order: body.order !== undefined ? parseInt(body.order, 10) : existing.order,
+            isActive: body.isActive !== undefined ? (body.isActive !== false && body.isActive !== 'false') : existing.isActive,
+            updatedAt: new Date().toISOString()
+          });
+          return sendJson(200, { success: true, slide: updated });
+        } catch (err: any) {
+          return sendJson(err.message.includes('permission') || err.message.includes('Authentication') ? 403 : 500, { error: err.message });
+        }
+      }
+
+      if (method === 'POST' && url.pathname.startsWith('/admin/slideshow/') && url.pathname.endsWith('/toggle')) {
+        try {
+          const authContext = requirePermission('manage', 'platform');
+          const parts = url.pathname.split('/');
+          const id = decodeURIComponent(parts[3]);
+          const existing = repo.getSlideImage(id);
+          if (!existing) {
+            return sendJson(404, { error: 'Slide not found.' });
+          }
+          const updated = repo.saveSlideImage({
+            ...existing,
+            isActive: !existing.isActive,
+            updatedAt: new Date().toISOString()
+          });
+          return sendJson(200, { success: true, slide: updated });
+        } catch (err: any) {
+          return sendJson(err.message.includes('permission') || err.message.includes('Authentication') ? 403 : 500, { error: err.message });
+        }
+      }
+
+      if ((method === 'POST' || method === 'DELETE') && url.pathname.startsWith('/admin/slideshow/') && url.pathname.endsWith('/delete')) {
+        try {
+          const authContext = requirePermission('manage', 'platform');
+          const parts = url.pathname.split('/');
+          const id = decodeURIComponent(parts[3]);
+          const deleted = repo.deleteSlideImage(id);
+          return sendJson(200, { success: true, deleted });
+        } catch (err: any) {
+          return sendJson(err.message.includes('permission') || err.message.includes('Authentication') ? 403 : 500, { error: err.message });
+        }
+      }
+
+      if (method === 'POST' && url.pathname === '/admin/slideshow/reset') {
+        try {
+          const authContext = requirePermission('manage', 'platform');
+          const defaultSlides = repo.resetDefaultSlideImages();
+          return sendJson(200, { success: true, slides: defaultSlides });
+        } catch (err: any) {
+          return sendJson(err.message.includes('permission') || err.message.includes('Authentication') ? 403 : 500, { error: err.message });
+        }
+      }
+
+      if (method === 'GET' && url.pathname === '/api/v1/auth/slideshow') {
+        const slides = repo.getActiveSlideImages();
+        return sendJson(200, { success: true, slides });
       }
 
       if (method === 'GET' && (url.pathname === '/admin/audit' || url.pathname === '/admin/security')) {
@@ -1712,6 +1916,15 @@ self.addEventListener('fetch', (event) => {
         return res.end(swScript);
       }
 
+      if (method === 'GET' && (url.pathname === '/mobile.html' || url.pathname === '/preview/mobile')) {
+        const filePath = path.join(process.cwd(), 'mobile.html');
+        if (fs.existsSync(filePath)) {
+          const content = fs.readFileSync(filePath, 'utf8');
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+          return res.end(content);
+        }
+      }
+
       if (method === 'GET' && url.pathname === '/mobile') {
         const token = getSessionToken();
         if (!token) {
@@ -1910,6 +2123,8 @@ self.addEventListener('fetch', (event) => {
         const mode = url.searchParams.get('mode') || 'signin';
         const returnUrl = url.searchParams.get('returnUrl') || '';
         const accountType = url.searchParams.get('accountType') || 'PERSONAL';
+        const isAndroidWebView = url.searchParams.get('platform') === 'android' ||
+          String(req.headers['x-requested-with'] || '').toLowerCase() === 'com.madox.agro';
 
         const clientId = process.env.GOOGLE_CLIENT_ID;
         const appUrl = process.env.APP_URL || `${(req.headers['x-forwarded-proto'] as string) || 'http'}://${req.headers.host || 'localhost:3000'}`;
@@ -1928,8 +2143,9 @@ self.addEventListener('fetch', (event) => {
           mode,
           returnUrl,
           accountType,
-          createdAt: Date.now()
-        });
+          createdAt: Date.now(),
+          ...(isAndroidWebView ? { platform: 'android' } : {})
+        } as any);
 
         // Official Google OAuth 2.0 endpoint with prompt=select_account
         const googleAuthUrl = `https://accounts.google.com/o/oauth2/v2/auth?` + new URLSearchParams({
@@ -2029,6 +2245,10 @@ self.addEventListener('fetch', (event) => {
           });
 
           setSessionCookie(authResult.session.token, 7 * 24 * 3600, 'Lax');
+          if ((stateData as any).platform === 'android') {
+            const deepLink = `madoxagro://auth/complete?token=${encodeURIComponent(authResult.session.token)}&redirectUrl=${encodeURIComponent(authResult.redirectUrl || '/dashboard')}`;
+            return sendHtml(200, `<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${deepLink}"></head><body style="font-family:sans-serif;text-align:center;padding:2rem;background:#123C32;color:#fff;"><p>Completing sign in...</p><a href="${deepLink}" style="color:#34D399;font-weight:700;">Return to Madoxs Agro</a><script>window.location.href=${JSON.stringify(deepLink)};</script></body></html>`);
+          }
           res.writeHead(302, { Location: authResult.redirectUrl || '/dashboard' });
           return res.end();
         } catch (authErr: any) {
@@ -2036,6 +2256,19 @@ self.addEventListener('fetch', (event) => {
           res.writeHead(302, { Location: `/login?error=${encodeURIComponent(authErr.message)}` });
           return res.end();
         }
+      }
+
+      if (method === 'GET' && url.pathname === '/api/v1/auth/android-session') {
+        const token = url.searchParams.get('token') || '';
+        const rawRedirect = url.searchParams.get('redirectUrl') || '/dashboard';
+        const safeRedirect = rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') ? rawRedirect : '/dashboard';
+        const ctx = token ? authService.getAuthContext(token) : undefined;
+        if (!ctx) {
+          res.writeHead(302, { Location: '/login?error=invalid_oauth_session' });
+          return res.end();
+        }
+        setSessionCookie(token, 7 * 24 * 3600, 'Lax');
+        return sendHtml(200, `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><script>try{localStorage.setItem('matip_token',${JSON.stringify(token)});}catch(e){}window.location.replace(${JSON.stringify(safeRedirect)});</script></body></html>`);
       }
 
       if (method === 'POST' && url.pathname === '/api/v1/auth/google/credential') {
@@ -2696,12 +2929,18 @@ self.addEventListener('fetch', (event) => {
           const allLots = repo.getAllCommodityLots();
           const orgLots = allLots.filter(l => l.organizationId === orgId || l.organizationId === orgPartyId || l.participantId === orgPartyId);
           const availableLotsCount = orgLots.filter(l => l.lotStatus === 'AVAILABLE' || l.lotStatus === 'VERIFIED').length;
-          const totalAvailableWeightMt = orgLots.filter(l => l.lotStatus === 'AVAILABLE' || l.lotStatus === 'VERIFIED').reduce((sum, l) => sum + l.currentAvailableWeightKg, 0) / 1000;
+          
+          const totalAvailableWeightMt = orgListings.reduce((sum, l) => sum + (Number(l.availableQuantityMt) || 0), 0);
+          const totalReservedStockMt = orgListings.reduce((sum, l) => sum + (Number(l.reservedQuantityMt) || 0), 0);
+          const totalOnHandStockMt = totalAvailableWeightMt + totalReservedStockMt;
+          const totalSoldStockMt = orgListings.reduce((sum, l) => sum + (Number(l.soldQuantityMt) || 0), 0);
+          const lowStockWarningsCount = orgListings.filter(l => (Number(l.availableQuantityMt) || 0) <= Math.max(1, Number(l.minOrderQuantityMt) || 5)).length;
+          const activeListingsCount = orgListings.filter(l => l.status === 'ACTIVE').length;
 
           const allOrders = (repo as any).orders ? Array.from((repo as any).orders.values() as Iterable<any>) : [];
           const orgOrders = allOrders.filter(o => o.sellerPartyId === orgPartyId || o.sellerPartyId === context.user.partyId);
           const pendingOrdersCount = orgOrders.filter(o => o.status === 'CONFIRMED' || o.status === 'DRAFT').length;
-          const inProgressOrdersCount = orgOrders.filter(o => o.status === 'IN_FULFILMENT').length;
+          const inProgressOrdersCount = orgOrders.filter(o => o.status === 'IN_FULFILMENT' || o.status === 'DISPATCHED').length;
           const completedOrdersCount = orgOrders.filter(o => o.status === 'COMPLETED' || o.status === 'DELIVERED').length;
           const totalSalesValue = orgOrders.filter(o => o.status === 'COMPLETED' || o.status === 'DELIVERED').reduce((sum, o) => sum + o.totalOrderValue, 0);
 
@@ -2719,15 +2958,19 @@ self.addEventListener('fetch', (event) => {
             walletBalance: orgWallet.availableBalance,
             walletLedger,
             activeTab,
-            activeListingsCount: orgListings.length,
-            recentListings: orgListings.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 10),
+            activeListingsCount,
+            recentListings: orgListings.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
             availableLotsCount,
             totalAvailableWeightMt,
+            totalOnHandStockMt,
+            totalReservedStockMt,
+            totalSoldStockMt,
+            lowStockWarningsCount,
             pendingOrdersCount,
             inProgressOrdersCount,
             completedOrdersCount,
             totalSalesValue,
-            recentOrders: orgOrders.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 10),
+            recentOrders: orgOrders.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
             enrolledFarmers,
             subscriptionPolicy,
             organizationVerification: context.user.organizationVerification,
@@ -3413,15 +3656,17 @@ self.addEventListener('fetch', (event) => {
       // REST API: VENDOR / SUPPLIER PANEL (MODULE 18)
       // ==========================================
 
-      if (method === 'POST' && (url.pathname === '/api/v1/vendor/listings' || url.pathname === '/api/v1/marketplace/listings')) {
+      if (method === 'POST' && (
+        url.pathname === '/api/v1/vendor/listings' ||
+        url.pathname === '/api/v1/organization/listings' ||
+        url.pathname === '/api/v1/org/listings' ||
+        url.pathname === '/api/v1/marketplace/listings'
+      )) {
         const token = getSessionToken();
         if (!token) return sendJson(401, { error: 'Authentication required' });
         try {
           const context = authService.getAuthContext(token);
           if (!context) throw new Error('Invalid session');
-          if (context.user.accountType === 'VENDOR' && context.user.identityVerification?.status !== 'VERIFIED' && (context.party as any)?.kycStatus !== 'VERIFIED') {
-            return sendJson(403, { error: 'Vendor identity verification required. Please verify your NIN or BVN in your profile before adding commodities to sell.' });
-          }
           const data = await readBody();
           const listing = vendorSupplierService.createListing(data, context);
           return sendJson(201, { success: true, listing, ...listing });
@@ -3430,7 +3675,76 @@ self.addEventListener('fetch', (event) => {
         }
       }
 
-      if (method === 'POST' && url.pathname.match(/^\/api\/v1\/vendor\/orders\/([^\/]+)\/status$/)) {
+      // Restock / Add Inventory to existing listing
+      if (method === 'POST' && url.pathname.match(/^\/api\/v1\/(vendor|organization|org)\/listings\/([^\/]+)\/stock$/)) {
+        const listingId = url.pathname.split('/')[5];
+        const token = getSessionToken();
+        if (!token) return sendJson(401, { error: 'Authentication required' });
+        try {
+          const context = authService.getAuthContext(token);
+          if (!context) throw new Error('Invalid session');
+          const data = await readBody();
+          const qty = Number(data.quantity || data.additionalQuantity || data.additionalQuantityMt);
+          const unit = data.measurementUnit || data.unit || 'METRIC_TON';
+          const notes = data.notes || data.reason;
+          const listing = vendorSupplierService.restockListing(listingId, qty, unit, notes, context);
+          return sendJson(200, { success: true, listing, ...listing });
+        } catch (err: any) {
+          return sendJson(err.message.includes('Access Denied') ? 403 : 400, { error: err.message });
+        }
+      }
+
+      // Adjust stock (damage, shrinkage, cycle count)
+      if (method === 'POST' && url.pathname.match(/^\/api\/v1\/(vendor|organization|org)\/listings\/([^\/]+)\/adjust$/)) {
+        const listingId = url.pathname.split('/')[5];
+        const token = getSessionToken();
+        if (!token) return sendJson(401, { error: 'Authentication required' });
+        try {
+          const context = authService.getAuthContext(token);
+          if (!context) throw new Error('Invalid session');
+          const data = await readBody();
+          const delta = Number(data.deltaQuantityMt || data.deltaQuantity || data.quantityDelta);
+          const reason = data.reason || 'Manual inventory adjustment';
+          const listing = vendorSupplierService.adjustStock(listingId, delta, reason, context);
+          return sendJson(200, { success: true, listing, ...listing });
+        } catch (err: any) {
+          return sendJson(err.message.includes('Access Denied') ? 403 : 400, { error: err.message });
+        }
+      }
+
+      // Toggle listing status (Active <-> Paused)
+      if (method === 'POST' && url.pathname.match(/^\/api\/v1\/(vendor|organization|org)\/listings\/([^\/]+)\/toggle$/)) {
+        const listingId = url.pathname.split('/')[5];
+        const token = getSessionToken();
+        if (!token) return sendJson(401, { error: 'Authentication required' });
+        try {
+          const context = authService.getAuthContext(token);
+          if (!context) throw new Error('Invalid session');
+          const listing = vendorSupplierService.toggleListingStatus(listingId, context);
+          return sendJson(200, { success: true, listing, ...listing });
+        } catch (err: any) {
+          return sendJson(err.message.includes('Access Denied') ? 403 : 400, { error: err.message });
+        }
+      }
+
+      // Edit listing permitted details
+      if (method === 'POST' && url.pathname.match(/^\/api\/v1\/(vendor|organization|org)\/listings\/([^\/]+)\/edit$/)) {
+        const listingId = url.pathname.split('/')[5];
+        const token = getSessionToken();
+        if (!token) return sendJson(401, { error: 'Authentication required' });
+        try {
+          const context = authService.getAuthContext(token);
+          if (!context) throw new Error('Invalid session');
+          const data = await readBody();
+          const listing = vendorSupplierService.updateListingDetails(listingId, data, context);
+          return sendJson(200, { success: true, listing, ...listing });
+        } catch (err: any) {
+          return sendJson(err.message.includes('Access Denied') ? 403 : 400, { error: err.message });
+        }
+      }
+
+      // Order fulfillment & status updates (Vendor & Org)
+      if (method === 'POST' && url.pathname.match(/^\/api\/v1\/(vendor|organization|org)\/orders\/([^\/]+)\/status$/)) {
         const orderId = url.pathname.split('/')[5];
         const token = getSessionToken();
         if (!token) return sendJson(401, { error: 'Authentication required' });
@@ -3693,6 +4007,337 @@ self.addEventListener('fetch', (event) => {
       }
 
       // ==========================================
+      // APPLY TO BECOME VENDOR & TR3 VERIFICATION
+      // ==========================================
+
+      if (method === 'GET' && (url.pathname === '/apply-vendor' || url.pathname === '/vendor-verification')) {
+        try {
+          let token = getSessionToken();
+          let context = token ? authService.getAuthContext(token) : null;
+          if (!context) {
+            const uid = url.searchParams.get('userId');
+            if (uid) {
+              const u = repo.getUser(uid);
+              if (u) {
+                const party = repo.getParty(u.partyId);
+                const roles = party?.roles && party.roles.length > 0 ? party.roles : ['FARMER'];
+                const session = authService.createSessionForUser(uid, roles as any);
+                setSessionCookie(session.token, 24 * 3600);
+                token = session.token;
+                context = authService.getAuthContext(token);
+              }
+            }
+          }
+          if (!context) {
+            res.writeHead(302, { Location: `/login?returnUrl=${encodeURIComponent(url.pathname)}` });
+            return res.end();
+          }
+
+          return sendHtml(200, renderApplyVendorPage(context));
+        } catch (err: any) {
+          res.writeHead(302, { Location: `/login?returnUrl=${encodeURIComponent(url.pathname)}` });
+          return res.end();
+        }
+      }
+
+      if (method === 'POST' && url.pathname === '/api/v1/farmer/apply-vendor') {
+        const token = getSessionToken();
+        if (!token) return sendJson(401, { error: 'Authentication required' });
+        try {
+          const context = authService.getAuthContext(token);
+          if (!context) throw new Error('Invalid session');
+          const data = await readBody();
+
+          const idNumber = String(data.idNumber || data.ninOrBvn || '').trim();
+          if (!/^\d{11}$/.test(idNumber)) {
+            return sendJson(400, { error: 'Invalid identification number. NIN or BVN must be exactly 11 numeric digits.' });
+          }
+
+          const legalName = String(data.legalName || `${context.user.firstName} ${context.user.lastName}`).trim();
+          const businessName = String(data.businessName || `${legalName} Agro Enterprises`).trim();
+          const bankName = String(data.bankName || 'Zenith Bank').trim();
+          const accountNumber = String(data.accountNumber || '').trim();
+          const accountName = String(data.accountName || legalName).trim();
+          const primaryCommodity = String(data.primaryCommodity || 'MAIZE').trim();
+          const warehouseLocation = String(data.warehouseLocation || 'Kaduna Central Depot').trim();
+
+          if (!accountNumber || !/^\d{10}$/.test(accountNumber)) {
+            return sendJson(400, { error: 'Invalid bank account number. NUBAN must be exactly 10 digits.' });
+          }
+
+          // Update Party
+          const party = repo.getParty(context.user.partyId);
+          if (party) {
+            party.legalName = businessName;
+            party.kycTier = 'TIER_3_BIOMETRIC_LEGAL';
+            party.kycStatus = 'VERIFIED';
+            if (!party.roles) party.roles = [];
+            if (!party.roles.includes('SUPPLIER')) {
+              party.roles.push('SUPPLIER');
+            }
+            if (!party.settlementAccounts) party.settlementAccounts = [];
+            const existingIdx = party.settlementAccounts.findIndex(a => a.accountNumber === accountNumber);
+            const newAcc = {
+              accountType: 'BANK' as const,
+              bankOrNetworkCode: bankName,
+              accountNumber,
+              accountName,
+              currency: 'NGN',
+              isPrimary: true
+            };
+            if (existingIdx >= 0) {
+              party.settlementAccounts[existingIdx] = newAcc;
+            } else {
+              party.settlementAccounts.push(newAcc);
+            }
+            repo.saveParty(party);
+          }
+
+          // Update User
+          const user = repo.getUser(context.user.userId);
+          if (user) {
+            user.accountType = 'VENDOR';
+            user.identityVerification = {
+              verified: true,
+              status: 'VERIFIED',
+              method: (data.idType || 'NIN') as any,
+              idNumber,
+              verifiedAt: new Date().toISOString()
+            };
+            repo.saveUser(user);
+          }
+
+          // Create in-app notification
+          try {
+            repo.saveNotification({
+              notificationId: `notif_${crypto.randomUUID().split('-')[0]}`,
+              partyId: context.user.partyId,
+              title: 'TR3 Vendor Verification Approved',
+              message: `Congratulations! Your Tier 3 (TR3) Vendor upgrade is verified. You can now post commodities and manage inventory in your Vendor Workspace.`,
+              type: 'COMPLIANCE_STATUS_UPDATE',
+              isRead: false,
+              createdAt: new Date().toISOString()
+            });
+          } catch {}
+
+          repo.recordAudit('Farmer.UpgradedToVendor', context.user.userId, {
+            partyId: context.user.partyId,
+            idNumber: '••••' + idNumber.slice(-4),
+            businessName,
+            performedBy: context.user.userId
+          });
+
+          if (typeof (repo as any).flushRuntimePersistence === 'function') {
+            (repo as any).flushRuntimePersistence();
+          }
+
+          return sendJson(200, {
+            success: true,
+            message: 'Tier 3 (TR3) Vendor verification successfully completed! You are now authorized to post stocks and manage commercial inventory.',
+            redirectUrl: '/vendor-workspace?tab=inputs'
+          });
+        } catch (err: any) {
+          return sendJson(400, { error: err.message || 'Vendor application submission failed' });
+        }
+      }
+
+      // ==========================================
+      // FARM VERIFICATION WORKFLOW & API
+      // ==========================================
+
+      if (method === 'GET' && url.pathname === '/farm-verification') {
+        try {
+          let token = getSessionToken();
+          let context = token ? authService.getAuthContext(token) : null;
+          if (!context) {
+            const uid = url.searchParams.get('userId');
+            if (uid) {
+              const u = repo.getUser(uid);
+              if (u) {
+                const party = repo.getParty(u.partyId);
+                const roles = party?.roles && party.roles.length > 0 ? party.roles : (u.accountType === 'FARMER' ? ['FARMER', 'BUYER'] : ['BUYER']);
+                const session = authService.createSessionForUser(uid, roles as any);
+                setSessionCookie(session.token, 24 * 3600);
+                token = session.token;
+                context = authService.getAuthContext(token);
+              }
+            }
+          }
+          if (!context) throw new Error('Authentication required');
+
+          const userRoles = context.roles || [];
+          const isFarmer = context.user.accountType === 'FARMER' || userRoles.includes('FARMER');
+          const isAdmin = userRoles.includes('MADOX_ADMIN') || userRoles.includes('FIELD_OFFICER');
+
+          if (!isFarmer && !isAdmin) {
+            res.writeHead(302, { Location: '/buyer-workspace?notice=farmer_verification_restricted' });
+            return res.end();
+          }
+
+          const targetUserId = isAdmin && url.searchParams.get('userId') ? url.searchParams.get('userId')! : context.user.userId;
+          const record = repo.getFarmVerificationByUser(targetUserId);
+          const allRecords = isAdmin ? repo.listFarmVerifications() : undefined;
+
+          return sendHtml(200, renderFarmVerificationPage(record, {
+            fullName: `${context.user.firstName} ${context.user.lastName}`,
+            roles: context.roles,
+            partyId: context.user.partyId,
+            userId: context.user.userId,
+            accountType: context.user.accountType || (isFarmer ? 'FARMER' : 'PERSONAL'),
+            state: context.user.state
+          }, allRecords));
+        } catch (err: any) {
+          const userRole = getAuthSession()?.roles[0] || 'GUEST';
+          if (err.message?.includes('Authentication required')) {
+            res.writeHead(302, { Location: `/login?returnUrl=${encodeURIComponent(url.pathname)}` });
+            return res.end();
+          }
+          return sendHtml(403, renderUnauthorizedPage({ userRole, requiredRoles: ['FARMER', 'MADOX_ADMIN', 'FIELD_OFFICER'] }));
+        }
+      }
+
+      if (method === 'GET' && url.pathname === '/api/v1/farmer/verification') {
+        try {
+          const token = getSessionToken();
+          if (!token) return sendJson(401, { success: false, error: 'Authentication required' });
+          const context = authService.getAuthContext(token);
+          if (!context) return sendJson(401, { success: false, error: 'Invalid or expired session' });
+
+          const isAdmin = context.roles?.includes('MADOX_ADMIN') || context.roles?.includes('FIELD_OFFICER');
+          const targetUserId = isAdmin && url.searchParams.get('userId') ? url.searchParams.get('userId')! : context.user.userId;
+          const record = repo.getFarmVerificationByUser(targetUserId);
+
+          return sendJson(200, { success: true, record: record || null });
+        } catch (err: any) {
+          return sendJson(500, { success: false, error: err.message });
+        }
+      }
+
+      if (method === 'POST' && url.pathname === '/api/v1/farmer/verification') {
+        try {
+          const token = getSessionToken();
+          if (!token) return sendJson(401, { success: false, error: 'Authentication required' });
+          const context = authService.getAuthContext(token);
+          if (!context) return sendJson(401, { success: false, error: 'Invalid or expired session' });
+
+          const body = await readBody();
+          if (!body.farmName?.trim()) return sendJson(400, { success: false, error: 'Farm name is required.' });
+          if (!body.farmAddress?.trim()) return sendJson(400, { success: false, error: 'Farm address is required.' });
+          if (!body.state?.trim()) return sendJson(400, { success: false, error: 'State is required.' });
+          if (!body.lga?.trim()) return sendJson(400, { success: false, error: 'LGA is required.' });
+          if (!body.farmSize || isNaN(Number(body.farmSize)) || Number(body.farmSize) <= 0) {
+            return sendJson(400, { success: false, error: 'A valid positive farm size is required.' });
+          }
+          if (!body.cropsOrLivestock?.trim()) {
+            return sendJson(400, { success: false, error: 'Primary commodities produced are required.' });
+          }
+
+          let existing = repo.getFarmVerificationByUser(context.user.userId);
+          if (existing && existing.status === 'VERIFIED') {
+            return sendJson(400, { success: false, error: 'This farm is already verified. For updates or modifications, please contact Madox support.' });
+          }
+
+          const now = new Date().toISOString();
+          const verificationId = existing ? existing.verificationId : `fvr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+
+          const record: FarmVerificationRecord = {
+            verificationId,
+            userId: context.user.userId,
+            partyId: context.user.partyId,
+            farmName: body.farmName.trim(),
+            farmAddress: body.farmAddress.trim(),
+            state: body.state.trim(),
+            lga: body.lga.trim(),
+            farmType: body.farmType?.trim() || 'Crop Farming',
+            farmSize: Number(body.farmSize),
+            sizeUnit: body.sizeUnit || 'HECTARES',
+            cropsOrLivestock: body.cropsOrLivestock.trim(),
+            farmerPhotoUrl: body.farmerPhotoUrl || existing?.farmerPhotoUrl,
+            farmPhotoUrl: body.farmPhotoUrl || existing?.farmPhotoUrl,
+            gpsLocation: body.gpsLocation || existing?.gpsLocation,
+            status: 'SUBMITTED',
+            submittedAt: now,
+            createdAt: existing ? existing.createdAt : now,
+            updatedAt: now
+          };
+
+          repo.saveFarmVerification(record);
+
+          // Also register or update corresponding agricultural Farm entity in registry
+          const farmId = existing?.farmId || `frm_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+          record.farmId = farmId;
+          const farmEntity: any = {
+            farmId,
+            partyId: context.user.partyId,
+            name: record.farmName,
+            location: {
+              latitude: record.gpsLocation?.latitude || 0,
+              longitude: record.gpsLocation?.longitude || 0,
+              formattedAddress: `${record.farmAddress}, ${record.lga}, ${record.state}`
+            },
+            totalHectares: record.sizeUnit === 'HECTARES' ? record.farmSize : (record.farmSize * 0.404686),
+            cropsGrown: record.cropsOrLivestock.split(',').map((c: string) => c.trim()),
+            status: 'ACTIVE',
+            createdAt: now,
+            updatedAt: now
+          };
+          repo.saveFarm(farmEntity);
+
+          return sendJson(200, { success: true, message: 'Farm verification application submitted successfully.', record });
+        } catch (err: any) {
+          return sendJson(500, { success: false, error: err.message });
+        }
+      }
+
+      if (method === 'POST' && url.pathname === '/api/v1/farmer/verification/review') {
+        try {
+          const token = getSessionToken();
+          if (!token) return sendJson(401, { success: false, error: 'Authentication required' });
+          const context = authService.getAuthContext(token);
+          if (!context) return sendJson(401, { success: false, error: 'Invalid or expired session' });
+
+          const isAdmin = context.roles?.includes('MADOX_ADMIN') || context.roles?.includes('FIELD_OFFICER');
+          if (!isAdmin) {
+            return sendJson(403, { success: false, error: 'Only Madox Administrators and Field Inspection Officers can review farm verifications.' });
+          }
+
+          const body = await readBody();
+          if (!body.verificationId) return sendJson(400, { success: false, error: 'verificationId is required' });
+          const record = repo.getFarmVerification(body.verificationId);
+          if (!record) return sendJson(404, { success: false, error: 'Farm verification record not found' });
+
+          const allowedStatuses = ['VERIFIED', 'UNDER_REVIEW', 'REJECTED'];
+          if (!allowedStatuses.includes(body.status)) {
+            return sendJson(400, { success: false, error: `Invalid status. Must be one of: ${allowedStatuses.join(', ')}` });
+          }
+
+          const now = new Date().toISOString();
+          record.status = body.status;
+          record.reviewerFeedback = body.reviewerFeedback || '';
+          record.reviewedByUserId = context.user.userId;
+          record.reviewedAt = now;
+          record.updatedAt = now;
+
+          repo.saveFarmVerification(record);
+
+          // If verified, upgrade farmer's KYC Tier and participant status
+          if (body.status === 'VERIFIED') {
+            const party = repo.getParty(record.partyId);
+            if (party) {
+              party.kycTier = 'TIER_2_VERIFIED_ID';
+              if (!party.roles.includes('FARMER')) party.roles.push('FARMER');
+              party.updatedAt = now;
+              repo.saveParty(party);
+            }
+          }
+
+          return sendJson(200, { success: true, message: `Farm verification ${body.status.toLowerCase()} successfully.`, record });
+        } catch (err: any) {
+          return sendJson(500, { success: false, error: err.message });
+        }
+      }
+
+      // ==========================================
       // REST API: COMMODITY MARKETPLACE (MODULE 20)
       // ==========================================
 
@@ -3753,6 +4398,7 @@ self.addEventListener('fetch', (event) => {
             commodityCode: url.searchParams.get('commodityCode') || undefined,
             vendorPartyId: url.searchParams.get('vendorPartyId') || undefined,
             searchQuery: url.searchParams.get('searchQuery') || undefined,
+            stateProvince: url.searchParams.get('stateProvince') || undefined,
             minPrice: minPriceParam && minPriceParam.trim() !== '' ? Number(minPriceParam) : undefined,
             maxPrice: maxPriceParam && maxPriceParam.trim() !== '' ? Number(maxPriceParam) : undefined,
             minStock: minStockParam && minStockParam.trim() !== '' ? Number(minStockParam) : undefined,
@@ -7442,6 +8088,61 @@ self.addEventListener('fetch', (event) => {
           return sendJson(201, { success: true, ticket, ticketId: ticket.ticketId });
         } catch (err: any) {
           return sendJson(400, { error: err.message });
+        }
+      }
+
+      // REST API: OPTIONS /api/v1/ai/ask - CORS Preflight
+      if (method === 'OPTIONS' && url.pathname === '/api/v1/ai/ask') {
+        res.writeHead(204, {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Methods': 'POST, OPTIONS',
+          'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+          'Access-Control-Max-Age': '86400'
+        });
+        return res.end();
+      }
+
+      // REST API: POST /api/v1/ai/ask - Ask AI Platform Assistant
+      if (method === 'POST' && url.pathname === '/api/v1/ai/ask') {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+
+        try {
+          const session = getAuthSession();
+          let context = session ? authService.getAuthContext(session.token) : null;
+          if (!context) {
+            const token = getSessionToken();
+            if (token) context = authService.getAuthContext(token);
+          }
+          if (!context) {
+            context = {
+              user: {
+                userId: 'guest',
+                partyId: 'guest',
+                email: 'visitor@madoxagro.com',
+                firstName: 'Guest',
+                lastName: 'Visitor',
+                accountType: 'BUYER',
+                roles: ['BUYER'],
+                identityVerification: null,
+                organizationId: null,
+                createdAt: new Date().toISOString()
+              } as any,
+              roles: ['BUYER'],
+              permissions: []
+            };
+          }
+          const body = await readBody();
+          const question = (body.question || body.query || body.prompt || '').toString();
+          const currentPath = (body.currentPath || body.pathname || '').toString();
+          console.log(`[Ask AI] Received query: "${question}" (User: ${context.user?.email || 'guest'})`);
+          const result = await askAiService.answerQuestion(context, question, currentPath);
+          console.log(`[Ask AI] Responded with ${result.answer.length} characters`);
+          return sendJson(200, { success: true, ...result });
+        } catch (err: any) {
+          console.error('[Ask AI] Error processing request:', err);
+          return sendJson(400, { error: err.message || 'Failed to process AI query' });
         }
       }
 

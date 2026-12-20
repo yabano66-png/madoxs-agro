@@ -15,8 +15,8 @@ describe('Personal Account and Organization Dashboard UI & Navigation Verificati
     
     const labels = PERSONAL_NAVIGATION_ITEMS.map(i => i.label);
     assert.deepStrictEqual(labels, [
-      'Personal Account Dashboard',
       'Commodity Marketplace',
+      'Personal Account Dashboard',
       'Orders',
       'Transaction History',
       'Wallet',

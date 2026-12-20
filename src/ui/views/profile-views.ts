@@ -28,8 +28,18 @@ export function renderProfilePage(profile: UserProfileView): string {
     <div style="display: flex; flex-direction: column; gap: 1rem;">
       <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 0.75rem; border-bottom: 1px solid var(--mx-border);">
         <span style="font-size: 0.84375rem; color: var(--mx-text-muted);">Account Type</span>
-        <span style="font-weight: 700; color: var(--mx-text-heading);">${profile.accountType === 'VENDOR' ? 'Vendor / Supplier' : profile.accountType === 'ORGANIZATION' ? 'Organization' : 'Personal Account'}</span>
+        <span style="font-weight: 700; color: var(--mx-text-heading);">${profile.accountType === 'FARMER' ? 'Farmer Account' : profile.accountType === 'VENDOR' ? 'Vendor / Supplier' : profile.accountType === 'ORGANIZATION' ? 'Organization' : 'Personal Account'}</span>
       </div>
+
+      ${(profile.accountType === 'FARMER' || (profile.roles && profile.roles.includes('FARMER'))) ? `
+      <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 0.75rem; border-bottom: 1px solid var(--mx-border);">
+        <span style="font-size: 0.84375rem; color: var(--mx-text-muted);">Farm Verification</span>
+        <div style="display: flex; align-items: center; gap: 0.4rem;">
+          ${renderBadge({ label: `${profile.agriculturalIdentity.registeredFarmsCount} Farm Plots Registered`, tone: 'success' })}
+          <a href="/farm-verification" class="mx-btn mx-btn-sm mx-btn-primary" style="padding: 0.2rem 0.5rem; font-size: 0.75rem; text-decoration: none;">Verify Farm &rarr;</a>
+        </div>
+      </div>
+      ` : ''}
 
       ${(isVendor || isPersonal || isOrganization) ? `
       <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 0.75rem; border-bottom: 1px solid var(--mx-border);">
@@ -136,15 +146,111 @@ export function renderProfilePage(profile: UserProfileView): string {
         variant: 'secondary',
         icon: 'logout',
         fullWidth: true,
-        onClick: 'handleLogout()'
+        href: '/logout',
+        onClick: 'handleLogout(event)'
       })}
       ${renderButton({
         label: 'Sign Out of All Devices',
         variant: 'destructive',
         icon: 'logout',
         fullWidth: true,
-        onClick: 'handleLogoutAll()'
+        href: '/logout-all',
+        onClick: 'handleLogoutAll(event)'
       })}
+    </div>
+  `;
+
+  const settingsContent = `
+    <div id="profile-settings-section" style="display: flex; flex-direction: column; gap: 1.25rem;">
+      
+      <!-- 1. Theme Setting (Dark / Light Mode) -->
+      <div style="padding: 1.15rem; background: var(--mx-surface-muted, #F8FAFC); border-radius: 10px; border: 1px solid var(--mx-border, #E2E8F0);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; flex-wrap: wrap; gap: 0.5rem;">
+          <div>
+            <strong style="display: flex; align-items: center; gap: 0.45rem; font-size: 0.95rem; color: var(--mx-text-heading, #1E293B);">
+              ${renderIcon('sun', { size: 18 })}
+              Theme Appearance (Dark / Light Mode)
+            </strong>
+            <p style="margin: 0.2rem 0 0 0; font-size: 0.8rem; color: var(--mx-text-muted, #64748B);">Switch between classic light mode and dark mode for low-light environments.</p>
+          </div>
+          <span id="currentThemeBadge" class="mx-badge mx-badge--neutral" style="font-weight: 700; font-size: 0.8rem; padding: 0.25rem 0.65rem;">Light Mode Active</span>
+        </div>
+        <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+          <button type="button" id="btnThemeLight" onclick="setProfileTheme('light')" class="mx-btn" style="flex: 1; min-width: 140px; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.7rem 1rem; border-radius: 8px; font-weight: 700; cursor: pointer; border: 2px solid #047857; background: #ECFDF5; color: #065F46; transition: all 0.15s ease;">
+            ${renderIcon('sun', { size: 18 })}
+            <span>☀️ Light Mode</span>
+          </button>
+          <button type="button" id="btnThemeDark" onclick="setProfileTheme('dark')" class="mx-btn" style="flex: 1; min-width: 140px; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.7rem 1rem; border-radius: 8px; font-weight: 700; cursor: pointer; border: 1.5px solid #CBD5E1; background: #ffffff; color: #334155; transition: all 0.15s ease;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+            </svg>
+            <span>🌙 Dark Mode</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 2. Language Preference -->
+      <div style="padding: 1.15rem; background: var(--mx-surface-muted, #F8FAFC); border-radius: 10px; border: 1px solid var(--mx-border, #E2E8F0);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; flex-wrap: wrap; gap: 0.5rem;">
+          <div>
+            <strong style="display: flex; align-items: center; gap: 0.45rem; font-size: 0.95rem; color: var(--mx-text-heading, #1E293B);">
+              ${renderIcon('globe', { size: 18 })}
+              Platform Language Selection
+            </strong>
+            <p style="margin: 0.2rem 0 0 0; font-size: 0.8rem; color: var(--mx-text-muted, #64748B);">Select your preferred operating language across platform interfaces, invoices, and summaries.</p>
+          </div>
+          <span id="currentLangBadge" class="mx-badge mx-badge--primary" style="font-weight: 700; text-transform: uppercase; font-size: 0.8rem; padding: 0.25rem 0.65rem;">English (EN)</span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.65rem;">
+          <button type="button" id="btnLang_en" onclick="setProfileLang('en')" class="mx-btn" style="display: flex; justify-content: space-between; align-items: center; padding: 0.65rem 0.85rem; border-radius: 8px; font-size: 0.875rem; font-weight: 600; cursor: pointer; border: 2px solid #047857; background: #ECFDF5; color: #065F46; transition: all 0.15s ease;">
+            <span>🇬🇧 English</span>
+            <code style="font-size: 0.75rem; background: rgba(0,0,0,0.06); padding: 2px 6px; border-radius: 4px;">EN</code>
+          </button>
+          <button type="button" id="btnLang_ha" onclick="setProfileLang('ha')" class="mx-btn" style="display: flex; justify-content: space-between; align-items: center; padding: 0.65rem 0.85rem; border-radius: 8px; font-size: 0.875rem; font-weight: 600; cursor: pointer; border: 1.5px solid #CBD5E1; background: #ffffff; color: #334155; transition: all 0.15s ease;">
+            <span>🇳🇬 Hausa</span>
+            <code style="font-size: 0.75rem; background: rgba(0,0,0,0.06); padding: 2px 6px; border-radius: 4px;">HA</code>
+          </button>
+          <button type="button" id="btnLang_yo" onclick="setProfileLang('yo')" class="mx-btn" style="display: flex; justify-content: space-between; align-items: center; padding: 0.65rem 0.85rem; border-radius: 8px; font-size: 0.875rem; font-weight: 600; cursor: pointer; border: 1.5px solid #CBD5E1; background: #ffffff; color: #334155; transition: all 0.15s ease;">
+            <span>🇳🇬 Yorùbá</span>
+            <code style="font-size: 0.75rem; background: rgba(0,0,0,0.06); padding: 2px 6px; border-radius: 4px;">YO</code>
+          </button>
+          <button type="button" id="btnLang_ig" onclick="setProfileLang('ig')" class="mx-btn" style="display: flex; justify-content: space-between; align-items: center; padding: 0.65rem 0.85rem; border-radius: 8px; font-size: 0.875rem; font-weight: 600; cursor: pointer; border: 1.5px solid #CBD5E1; background: #ffffff; color: #334155; transition: all 0.15s ease;">
+            <span>🇳🇬 Igbo</span>
+            <code style="font-size: 0.75rem; background: rgba(0,0,0,0.06); padding: 2px 6px; border-radius: 4px;">IG</code>
+          </button>
+        </div>
+      </div>
+
+      <!-- 3. Help & Support Desk -->
+      <div style="padding: 1.15rem; background: var(--mx-surface-muted, #F8FAFC); border-radius: 10px; border: 1px solid var(--mx-border, #E2E8F0);">
+        <div style="margin-bottom: 0.75rem;">
+          <strong style="display: flex; align-items: center; gap: 0.45rem; font-size: 0.95rem; color: var(--mx-text-heading, #1E293B);">
+            ${renderIcon('phone', { size: 18 })}
+            Help, Guidance &amp; Customer Support
+          </strong>
+          <p style="margin: 0.2rem 0 0 0; font-size: 0.8rem; color: var(--mx-text-muted, #64748B);">Access platform documentation, operational assistance, AI guidance, and support resolution.</p>
+        </div>
+        <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+          <a href="/support" class="mx-btn mx-btn-primary" style="display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.65rem 1.15rem; border-radius: 8px; font-weight: 700; text-decoration: none; background: #047857; border-color: #047857; color: #ffffff;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            <span>Open Support Desk</span>
+          </a>
+          <a href="/chat" class="mx-btn mx-btn-outline" style="display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.65rem 1.15rem; border-radius: 8px; font-weight: 700; text-decoration: none; border: 1.5px solid #047857; color: #047857; background: transparent;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/><path d="M5 3v4"/><path d="M19 17v4"/></svg>
+            <span>Ask AI Assistant</span>
+          </a>
+          <button type="button" onclick="openAskAiModal('ticket')" class="mx-btn mx-btn-secondary" style="display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.65rem 1.15rem; border-radius: 8px; font-weight: 600; cursor: pointer;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            <span>Submit Ticket</span>
+          </button>
+        </div>
+        <div style="margin-top: 0.75rem; padding-top: 0.65rem; border-top: 1px dashed var(--mx-border, #E2E8F0); font-size: 0.8rem; color: var(--mx-text-muted, #64748B); display: flex; gap: 1.5rem; flex-wrap: wrap;">
+          <span>📞 Hotline: <strong>+234 (0) 700-MADOX-AGRI</strong></span>
+          <span>📧 Support: <strong>support@madox.com</strong></span>
+          <span>⏱️ Operations Desk: <strong>24/7 Priority Resolution</strong></span>
+        </div>
+      </div>
+
     </div>
   `;
 
@@ -257,13 +363,21 @@ export function renderProfilePage(profile: UserProfileView): string {
         </div>
       </div>
 
-      <!-- Right Column: Personal & Activity Data -->
+      <!-- Right Column: Personal Data & Platform Settings -->
       <div>
         ${renderCard({
           title: 'Personal & Legal Identification',
           icon: 'user',
           content: personalInfoContent
         })}
+
+        <div style="margin-top: 1.5rem;" id="settings">
+          ${renderCard({
+            title: 'Settings & Platform Preferences',
+            icon: 'settings',
+            content: settingsContent
+          })}
+        </div>
 
         <div style="margin-top: 1.5rem;">
           ${renderCard({
@@ -503,6 +617,117 @@ export function renderProfilePage(profile: UserProfileView): string {
           alert('Network error: ' + ex.message);
         }
       }
+
+      function updateProfileSettingsUI() {
+        const isDark = document.documentElement.classList.contains('dark') || 
+                       document.documentElement.getAttribute('data-theme') === 'dark' ||
+                       (typeof localStorage !== 'undefined' && localStorage.getItem('madox_theme') === 'dark');
+        const badge = document.getElementById('currentThemeBadge');
+        const btnLight = document.getElementById('btnThemeLight');
+        const btnDark = document.getElementById('btnThemeDark');
+        if (badge) {
+          badge.textContent = isDark ? 'Dark Mode Active' : 'Light Mode Active';
+          badge.className = isDark ? 'mx-badge mx-badge--primary' : 'mx-badge mx-badge--neutral';
+        }
+        if (btnLight && btnDark) {
+          if (isDark) {
+            btnDark.style.border = '2px solid #38BDF8';
+            btnDark.style.background = '#0F172A';
+            btnDark.style.color = '#38BDF8';
+            btnLight.style.border = '1.5px solid #CBD5E1';
+            btnLight.style.background = '#ffffff';
+            btnLight.style.color = '#334155';
+          } else {
+            btnLight.style.border = '2px solid #047857';
+            btnLight.style.background = '#ECFDF5';
+            btnLight.style.color = '#065F46';
+            btnDark.style.border = '1.5px solid #CBD5E1';
+            btnDark.style.background = '#ffffff';
+            btnDark.style.color = '#334155';
+          }
+        }
+
+        const lang = (typeof localStorage !== 'undefined' && localStorage.getItem('madox_lang')) || 'en';
+        const langBadge = document.getElementById('currentLangBadge');
+        const langNames = { en: 'English (EN)', ha: 'Hausa (HA)', yo: 'Yorùbá (YO)', ig: 'Igbo (IG)' };
+        if (langBadge) langBadge.textContent = langNames[lang] || 'English (EN)';
+        ['en', 'ha', 'yo', 'ig'].forEach(function(code) {
+          const btn = document.getElementById('btnLang_' + code);
+          if (btn) {
+            if (code === lang) {
+              btn.style.border = '2px solid #047857';
+              btn.style.background = '#ECFDF5';
+              btn.style.color = '#065F46';
+            } else {
+              btn.style.border = '1.5px solid #CBD5E1';
+              btn.style.background = '#ffffff';
+              btn.style.color = '#334155';
+            }
+          }
+        });
+      }
+
+      function setProfileTheme(mode) {
+        if (mode === 'dark') {
+          document.documentElement.classList.add('dark');
+          document.documentElement.setAttribute('data-theme', 'dark');
+          try { localStorage.setItem('madox_theme', 'dark'); } catch(e) {}
+          document.cookie = 'madox_theme=dark; path=/; max-age=31536000; SameSite=Lax';
+        } else {
+          document.documentElement.classList.remove('dark');
+          document.documentElement.setAttribute('data-theme', 'light');
+          try { localStorage.setItem('madox_theme', 'light'); } catch(e) {}
+          document.cookie = 'madox_theme=light; path=/; max-age=31536000; SameSite=Lax';
+        }
+        updateProfileSettingsUI();
+      }
+
+      function setProfileLang(code) {
+        try { localStorage.setItem('madox_lang', code); } catch(e) {}
+        document.cookie = 'madox_lang=' + code + '; path=/; max-age=31536000; SameSite=Lax';
+        updateProfileSettingsUI();
+        if (typeof window.applyMadoxTranslations === 'function') {
+          window.applyMadoxTranslations(code);
+        }
+      }
+
+      window.handleLogout = function(e) {
+        if (e && e.preventDefault) e.preventDefault();
+        try {
+          const token = localStorage.getItem('matip_token');
+          localStorage.removeItem('matip_token');
+          sessionStorage.clear();
+          document.cookie = 'matip_session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0;';
+          document.cookie = 'matip_token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0;';
+          fetch('/api/v1/auth/logout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...(token ? { 'Authorization': 'Bearer ' + token } : {}) },
+            body: JSON.stringify({ token: token || '' }),
+            credentials: 'same-origin'
+          }).catch(function() {});
+        } catch (err) {}
+        window.location.href = '/logout?t=' + Date.now();
+      };
+
+      window.handleLogoutAll = function(e) {
+        if (e && e.preventDefault) e.preventDefault();
+        try {
+          const token = localStorage.getItem('matip_token');
+          localStorage.removeItem('matip_token');
+          sessionStorage.clear();
+          document.cookie = 'matip_session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0;';
+          document.cookie = 'matip_token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0;';
+          fetch('/api/v1/auth/logout-all', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...(token ? { 'Authorization': 'Bearer ' + token } : {}) },
+            credentials: 'same-origin'
+          }).catch(function() {});
+        } catch (err) {}
+        window.location.href = '/logout-all?t=' + Date.now();
+      };
+
+      document.addEventListener('DOMContentLoaded', updateProfileSettingsUI);
+      setTimeout(updateProfileSettingsUI, 50);
     </script>
   `;
 

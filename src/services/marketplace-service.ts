@@ -313,6 +313,7 @@ export class MarketplaceService {
         }
         
         listing.availableQuantityMt -= item.quantityMt; // Still reduce the marketplace "offer cap"
+        listing.reservedQuantityMt = Number(((listing.reservedQuantityMt || 0) + item.quantityMt).toFixed(4));
         if (listing.availableQuantityMt <= 0) listing.status = 'FULFILLED';
         listingsMap.set(listing.listingId, listing);
 

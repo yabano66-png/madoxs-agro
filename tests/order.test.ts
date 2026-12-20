@@ -216,8 +216,8 @@ describe('MATIP Module 26 — Orders, Delivery & Proof of Delivery System', { co
         updatedAt: now,
         fullName: 'Unregistered Guest'
       },
-      roles: ['FARMER'],
-      activeRole: 'FARMER',
+      roles: [] as any,
+      activeRole: '' as any,
       sessionToken: 'tok_guest'
     };
 

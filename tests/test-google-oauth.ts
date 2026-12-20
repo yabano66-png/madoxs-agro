@@ -108,7 +108,7 @@ async function runTests() {
   assert.equal(linkResult.success, true);
   assert.equal(linkResult.user?.userId, localUserId, 'Google login with matching verified email should safely link to existing account');
   assert.equal(linkResult.user?.googleId, googleSub2, 'googleId should now be populated');
-  assert.equal(linkResult.redirectUrl, '/buyer-workspace', 'Personal account should redirect to buyer workspace');
+  assert.equal(linkResult.redirectUrl, '/marketplace', 'Personal account should redirect to commodity marketplace');
   console.log('   ✓ Safely linked Google identity to existing email account');
 
   // 4d. Uniqueness test: attempting to link a used googleSub to another email should fail

@@ -265,6 +265,37 @@ export interface Farm {
   updatedAt: string;
 }
 
+export interface FarmVerificationRecord {
+  verificationId: string;
+  userId: string;
+  partyId: string;
+  farmId?: string;
+  farmName: string;
+  farmAddress: string;
+  state: string;
+  lga: string;
+  farmType: string;
+  farmSize: number;
+  sizeUnit: 'HECTARES' | 'ACRES' | 'PLOTS';
+  cropsOrLivestock: string;
+  farmerPhotoUrl?: string;
+  farmPhotoUrl?: string;
+  gpsLocation?: {
+    latitude: number;
+    longitude: number;
+    accuracyMeters?: number;
+    capturedAt: string;
+    formattedAddress?: string;
+  };
+  status: 'NOT_STARTED' | 'SUBMITTED' | 'UNDER_REVIEW' | 'VERIFIED' | 'REJECTED';
+  reviewerFeedback?: string;
+  reviewedByUserId?: string;
+  reviewedAt?: string;
+  submittedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Field {
   fieldId: string;
   farmId: string;
@@ -1036,24 +1067,46 @@ export interface ReceivingRecord {
 // ============================================================
 
 export type ListingType = 'SPOT_SELL' | 'FORWARD_SELL' | 'INPUT_OFFER';
-export type ListingStatus = 'ACTIVE' | 'PAUSED' | 'FULFILLED' | 'EXPIRED';
+export type ListingStatus = 'ACTIVE' | 'PAUSED' | 'UNAVAILABLE' | 'PROCESSING' | 'DRAFT' | 'FULFILLED' | 'EXPIRED' | 'REJECTED';
 
 export interface MarketplaceListing {
   listingId: string;
+  id?: string;
   sellerPartyId: string;
   listingType: ListingType;
   commodityCode: string;
+  commodityName?: string;
+  category?: string;
+  description?: string;
+  specifications?: string;
+  measurementUnit?: string;
+  initialStockQuantity?: number;
   lotId?: string;
+  warehouseId?: string;
   availableQuantityMt: number;
+  reservedQuantityMt?: number;
+  soldQuantityMt?: number;
+  dispatchedQuantityMt?: number;
+  deliveredQuantityMt?: number;
   unitPrice: number;
   currency: string;
-  deliveryTerms: 'EX_WAREHOUSE' | 'FOB_FARM_GATE' | 'DELIVERED_BUYER';
+  deliveryTerms?: 'EX_WAREHOUSE' | 'FOB_FARM_GATE' | 'DELIVERED_BUYER';
   stateProvince: string;
+  origin?: string;
+  harvestPeriod?: string;
+  packaging?: string;
+  storageRequirements?: string;
+  supplyPeriod?: string;
+  traceability?: string;
+  certification?: string;
+  qualityGrade?: QualityGrade | string;
+  quality?: string;
   commodityPhotoUrl?: string;
   photoUrl?: string;
   minOrderQuantityMt?: number;
   status: ListingStatus;
   createdAt: string;
+  updatedAt?: string;
   expiresAt?: string;
 }
 

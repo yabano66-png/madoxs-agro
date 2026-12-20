@@ -13,10 +13,103 @@ import { getMadoxThemeCss } from '../theme-css.ts';
 import { renderInput, renderPasswordInput, renderSelect, renderOtpInputs } from '../components/forms.ts';
 import { renderButton } from '../components/buttons.ts';
 import { renderAlert } from '../components/feedback.ts';
+import { escapeHtml } from '../components/shell.ts';
 import { COUNTRIES_DATA } from '../../data/countries-data.ts';
 import { getMadoxI18nScript } from '../i18n.ts';
+import type { AuthSlideImage, SlideCategory } from '../../types/slideshow.ts';
 
-function renderAuthShell(title: string, formCardHtml: string): string {
+const DEFAULT_AUTH_SLIDES: AuthSlideImage[] = [
+  {
+    id: 'slide_farmer_1',
+    category: 'farmer',
+    title: 'Dedicated Empowered Farmers',
+    subtitle: 'Connecting smallholders and commercial producers with verified off-takers, guaranteed payments, and fair commodity pricing.',
+    imageUrl: 'https://images.unsplash.com/photo-1592982537447-7440770cbfc9?auto=format&fit=crop&w=1200&q=80',
+    order: 1,
+    isActive: true,
+    createdAt: '',
+    updatedAt: ''
+  },
+  {
+    id: 'slide_farm_1',
+    category: 'farm',
+    title: 'Verified Farmland & Land Parcels',
+    subtitle: 'GIS-mapped agricultural clusters, soil fertility classification, and seasonal harvest projections backed by verifiable coordinates.',
+    imageUrl: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1200&q=80',
+    order: 2,
+    isActive: true,
+    createdAt: '',
+    updatedAt: ''
+  },
+  {
+    id: 'slide_seed_1',
+    category: 'seed',
+    title: 'Certified High-Yield Seeds',
+    subtitle: 'Laboratory-tested, drought-resistant certified seed varieties tracked from breeder research stations straight to field distribution.',
+    imageUrl: 'https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=1200&q=80',
+    order: 3,
+    isActive: true,
+    createdAt: '',
+    updatedAt: ''
+  },
+  {
+    id: 'slide_fertilizer_1',
+    category: 'fertilizer',
+    title: 'Soil Nutrition & Quality Fertilizers',
+    subtitle: 'Authentic NPK, urea blends, and organic soil enrichment inputs verified against counterfeiting with cryptographic traceability.',
+    imageUrl: 'https://images.unsplash.com/photo-1615811361523-6bd03d7748e7?auto=format&fit=crop&w=1200&q=80',
+    order: 4,
+    isActive: true,
+    createdAt: '',
+    updatedAt: ''
+  },
+  {
+    id: 'slide_plants_1',
+    category: 'plants',
+    title: 'Healthy Crop Growth & Thriving Plants',
+    subtitle: 'Continuous agronomy monitoring, disease alerts, moisture tracking, and precision yield optimization from sprouting to harvest.',
+    imageUrl: 'https://images.unsplash.com/photo-1530836369250-ef72a3f5cda8?auto=format&fit=crop&w=1200&q=80',
+    order: 5,
+    isActive: true,
+    createdAt: '',
+    updatedAt: ''
+  }
+];
+
+function getCategoryBadgeLabel(cat: SlideCategory): string {
+  switch (cat) {
+    case 'farmer': return '👨‍🌾 Farmers';
+    case 'farm': return '🚜 Farmland';
+    case 'seed': return '🌾 Certified Seeds';
+    case 'fertilizer': return '🧪 Quality Fertilizers';
+    case 'plants': return '🌱 Thriving Plants';
+    default: return '✨ Showcase';
+  }
+}
+
+function renderAuthShell(title: string, formCardHtml: string, slides?: AuthSlideImage[]): string {
+  const activeSlides = (slides && slides.length > 0)
+    ? slides.filter(s => s.isActive)
+    : DEFAULT_AUTH_SLIDES;
+  const slideList = activeSlides.length > 0 ? activeSlides : DEFAULT_AUTH_SLIDES;
+
+  const slidesHtml = slideList.map((slide, idx) => `
+    <div class="mx-slide-item ${idx === 0 ? 'active' : ''}" style="background-image: url('${escapeHtml(slide.imageUrl)}');" data-index="${idx}">
+      <div class="mx-slide-top-bar">
+        <span class="mx-slide-category-pill">${getCategoryBadgeLabel(slide.category)}</span>
+        <span class="mx-slide-counter">${idx + 1} / ${slideList.length}</span>
+      </div>
+      <div class="mx-slide-caption">
+        <h3 class="mx-slide-title">${escapeHtml(slide.title)}</h3>
+        <p class="mx-slide-subtitle">${escapeHtml(slide.subtitle)}</p>
+      </div>
+    </div>
+  `).join('');
+
+  const dotsHtml = slideList.map((_, idx) => `
+    <button type="button" class="mx-slide-dot ${idx === 0 ? 'active' : ''}" data-index="${idx}" aria-label="Go to slide ${idx + 1}"></button>
+  `).join('');
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -37,7 +130,7 @@ function renderAuthShell(title: string, formCardHtml: string): string {
     .mx-auth-hero {
       background: linear-gradient(135deg, #0c2b24 0%, #123C32 60%, #1c5245 100%);
       color: #ffffff;
-      padding: 4rem 3.5rem;
+      padding: 3.5rem 3.5rem;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -55,6 +148,177 @@ function renderAuthShell(title: string, formCardHtml: string): string {
       background: radial-gradient(circle, rgba(21, 150, 106, 0.2) 0%, transparent 70%);
       border-radius: 50%;
       pointer-events: none;
+    }
+
+    /* Slideshow Styles - Expands to cover full hero space */
+    .mx-auth-slideshow {
+      position: relative;
+      width: 100%;
+      flex: 1;
+      min-height: 480px;
+      border-radius: 20px;
+      overflow: hidden;
+      margin: 1.5rem 0;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 20px 45px -10px rgba(0, 0, 0, 0.55);
+      background: #09231c;
+      outline: none;
+      display: flex;
+    }
+
+    .mx-slide-item {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      transform: scale(1.02);
+      transition: opacity 0.7s cubic-bezier(0.4, 0, 0.2, 1), transform 0.7s cubic-bezier(0.4, 0, 0.2, 1);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      pointer-events: none;
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+    }
+
+    .mx-slide-item.active {
+      opacity: 1;
+      transform: scale(1);
+      pointer-events: auto;
+    }
+
+    .mx-slide-item::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(12, 43, 36, 0.3) 0%, rgba(12, 43, 36, 0.05) 30%, rgba(7, 26, 22, 0.95) 100%);
+      z-index: 1;
+    }
+
+    .mx-slide-top-bar {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1.25rem 1.5rem;
+    }
+
+    .mx-slide-category-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      background: rgba(12, 43, 36, 0.85);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: #a7f3d0;
+      font-size: 0.85rem;
+      font-weight: 700;
+      padding: 0.4rem 0.95rem;
+      border-radius: 24px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .mx-slide-counter {
+      background: rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(8px);
+      color: #e2e8f0;
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 0.35rem 0.8rem;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .mx-slide-caption {
+      position: relative;
+      z-index: 2;
+      padding: 2.5rem 2.25rem 2rem;
+      color: #ffffff;
+      background: linear-gradient(180deg, transparent 0%, rgba(7, 26, 22, 0.7) 25%, rgba(7, 26, 22, 0.98) 100%);
+    }
+
+    .mx-slide-title {
+      font-size: 1.85rem;
+      font-weight: 800;
+      margin: 0 0 0.5rem;
+      line-height: 1.25;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+      color: #ffffff;
+    }
+
+    .mx-slide-subtitle {
+      font-size: 1.05rem;
+      color: #d1fae5;
+      margin: 0;
+      line-height: 1.6;
+      text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+      max-width: 580px;
+    }
+
+    .mx-slide-nav-btn {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: rgba(12, 43, 36, 0.8);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 5;
+      transition: all 0.2s ease;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+    }
+
+    .mx-slide-nav-btn:hover {
+      background: rgba(21, 150, 106, 0.95);
+      border-color: #a7f3d0;
+      transform: translateY(-50%) scale(1.12);
+    }
+
+    .mx-slide-nav-btn.prev {
+      left: 1.25rem;
+    }
+
+    .mx-slide-nav-btn.next {
+      right: 1.25rem;
+    }
+
+    .mx-slide-dots {
+      position: absolute;
+      bottom: 1.25rem;
+      right: 2rem;
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      z-index: 5;
+    }
+
+    .mx-slide-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.4);
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+
+    .mx-slide-dot.active {
+      width: 32px;
+      background: #10b981;
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.8);
     }
 
     .mx-auth-container {
@@ -75,14 +339,26 @@ function renderAuthShell(title: string, formCardHtml: string): string {
       box-shadow: var(--mx-shadow-md);
     }
 
-    @media (max-width: 900px) {
-      .mx-auth-layout {
-        grid-template-columns: 1fr;
+      @media (max-width: 900px) {
+        .mx-auth-layout {
+          grid-template-columns: 1fr;
+        }
+        .mx-auth-hero {
+          display: none;
+        }
+        .mx-auth-mobile-logo {
+          display: flex !important;
+        }
       }
-      .mx-auth-hero {
-        display: none;
+      @media (max-width: 480px) {
+        .mx-auth-container {
+          padding: 1.25rem 0.75rem;
+        }
+        .mx-auth-card {
+          padding: 1.35rem 1rem;
+          border-radius: var(--mx-radius-lg);
+        }
       }
-    }
   </style>
 </head>
 <body>
@@ -97,31 +373,24 @@ function renderAuthShell(title: string, formCardHtml: string): string {
         </div>
       </div>
 
-      <div>
-        <div style="display: inline-block; padding: 0.25rem 0.75rem; background: rgba(255,255,255,0.1); border-radius: var(--mx-radius-full); font-size: 0.8125rem; font-weight: 700; margin-bottom: 1.5rem; border: 1px solid rgba(255,255,255,0.2);">
-          ENTERPRISE AGRICULTURAL INFRASTRUCTURE
-        </div>
-        <h2 style="font-size: 2.25rem; color: #ffffff; line-height: 1.25; margin-bottom: 1.25rem;">
-          One Unified Agricultural Transaction & Intelligence Platform.
-        </h2>
-        <p style="color: #9ae6b4; font-size: 1.05rem; line-height: 1.6; max-width: 480px;">
-          Seamlessly connecting farmers, weighbridge aggregators, warehouses, logistics operators, and institutional off-takers with verified audit integrity.
-        </p>
+      <!-- Revolving Agricultural Slideshow of Farmers, Farm, Seed, Fertilizer, and Plants -->
+      <div id="authSlideshow" class="mx-auth-slideshow" aria-label="Madox Agricultural Showcase Carousel">
+        ${slidesHtml}
 
-        <div style="margin-top: 2.5rem; display: flex; flex-direction: column; gap: 1rem;">
-          <div style="display: flex; align-items: center; gap: 0.75rem; font-size: 0.9rem; color: #e2e8f0;">
-            ${renderIcon('check-circle', { size: 18 })} Inviolable raw weighbridge scale and moisture capture
-          </div>
-          <div style="display: flex; align-items: center; gap: 0.75rem; font-size: 0.9rem; color: #e2e8f0;">
-            ${renderIcon('check-circle', { size: 18 })} Multi-party clearing with zero rounding delta
-          </div>
-          <div style="display: flex; align-items: center; gap: 0.75rem; font-size: 0.9rem; color: #e2e8f0;">
-            ${renderIcon('check-circle', { size: 18 })} 360-degree Financing-Readiness Index (FRI) underwriting
-          </div>
+        <button type="button" class="mx-slide-nav-btn prev" aria-label="Previous Slide">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <button type="button" class="mx-slide-nav-btn next" aria-label="Next Slide">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+
+        <div class="mx-slide-dots">
+          ${dotsHtml}
         </div>
       </div>
 
-      <div style="font-size: 0.8125rem; color: #94a3b8; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 1.25rem;">
+      <!-- Preserved Platform Contact & Support Details -->
+      <div style="font-size: 0.8125rem; color: #94a3b8; border-top: 1px solid rgba(255,255,255,0.15); padding-top: 1.25rem; margin-top: 1rem; z-index: 5;">
         <div>&copy; 2026 Madox Consulting Ltd. All Rights Reserved. Cryptographic audit ledger active.</div>
         <div style="margin-top: 0.35rem; color: #cbd5e1;">
           Support: <a href="mailto:Madoxconsult@gmail.com" style="color: #86efac; text-decoration: none; font-weight: 600;">Madoxconsult@gmail.com</a> &bull; <a href="tel:09167041994" style="color: #86efac; text-decoration: none; font-weight: 600;">+234 916 704 1994 (09167041994)</a>
@@ -131,6 +400,16 @@ function renderAuthShell(title: string, formCardHtml: string): string {
 
     <!-- Interactive Form Container -->
     <div class="mx-auth-container" style="flex-direction: column;">
+      <!-- Mobile-only brand logo header for small screens -->
+      <div class="mx-auth-mobile-logo" style="display: none; align-items: center; justify-content: center; gap: 0.75rem; margin-bottom: 1.25rem;">
+        <a href="/" style="text-decoration: none; display: inline-flex; align-items: center; gap: 0.65rem;">
+          <img src="/assets/logo.png" alt="Madox Logo" style="height: 42px; width: auto; object-fit: contain; border-radius: 6px; background: #ffffff; padding: 2px; box-shadow: 0 2px 5px rgba(0,0,0,0.15);">
+          <div style="text-align: left;">
+            <span style="font-size: 1.2rem; font-weight: 800; color: #123C32; letter-spacing: -0.01em; display: block; line-height: 1.1;">MADOX <span style="color: #D9A441;">AGRI</span></span>
+            <span style="font-size: 0.7rem; color: #64748b; font-weight: 600; text-transform: uppercase;">Transaction Platform</span>
+          </div>
+        </a>
+      </div>
       <div class="mx-auth-card">
         ${formCardHtml}
       </div>
@@ -148,6 +427,96 @@ function renderAuthShell(title: string, formCardHtml: string): string {
       const el = document.getElementById(id);
       if (el) el.type = el.type === 'password' ? 'text' : 'password';
     }
+
+    // Auto-advancing interactive carousel
+    (function initAuthSlideshow() {
+      const slideshow = document.getElementById('authSlideshow');
+      if (!slideshow) return;
+
+      const slides = slideshow.querySelectorAll('.mx-slide-item');
+      const dots = slideshow.querySelectorAll('.mx-slide-dot');
+      const prevBtn = slideshow.querySelector('.mx-slide-nav-btn.prev');
+      const nextBtn = slideshow.querySelector('.mx-slide-nav-btn.next');
+      if (!slides.length) return;
+
+      let currentIndex = 0;
+      let timer = null;
+      const intervalMs = 4500;
+
+      function goToSlide(index) {
+        if (index < 0) index = slides.length - 1;
+        if (index >= slides.length) index = 0;
+        currentIndex = index;
+
+        slides.forEach(function(slide, i) {
+          if (i === currentIndex) {
+            slide.classList.add('active');
+          } else {
+            slide.classList.remove('active');
+          }
+        });
+
+        dots.forEach(function(dot, i) {
+          if (i === currentIndex) {
+            dot.classList.add('active');
+          } else {
+            dot.classList.remove('active');
+          }
+        });
+      }
+
+      function startAutoPlay() {
+        stopAutoPlay();
+        timer = setInterval(function() {
+          goToSlide(currentIndex + 1);
+        }, intervalMs);
+      }
+
+      function stopAutoPlay() {
+        if (timer) clearInterval(timer);
+        timer = null;
+      }
+
+      if (prevBtn) {
+        prevBtn.addEventListener('click', function(e) {
+          e.stopPropagation();
+          goToSlide(currentIndex - 1);
+          startAutoPlay();
+        });
+      }
+
+      if (nextBtn) {
+        nextBtn.addEventListener('click', function(e) {
+          e.stopPropagation();
+          goToSlide(currentIndex + 1);
+          startAutoPlay();
+        });
+      }
+
+      dots.forEach(function(dot, i) {
+        dot.addEventListener('click', function(e) {
+          e.stopPropagation();
+          goToSlide(i);
+          startAutoPlay();
+        });
+      });
+
+      slideshow.addEventListener('mouseenter', stopAutoPlay);
+      slideshow.addEventListener('mouseleave', startAutoPlay);
+
+      slideshow.setAttribute('tabindex', '0');
+      slideshow.addEventListener('keydown', function(e) {
+        if (e.key === 'ArrowLeft') {
+          goToSlide(currentIndex - 1);
+          startAutoPlay();
+        } else if (e.key === 'ArrowRight') {
+          goToSlide(currentIndex + 1);
+          startAutoPlay();
+        }
+      });
+
+      startAutoPlay();
+    })();
   </script>
   ${getMadoxI18nScript()}
 </body>
@@ -272,7 +641,7 @@ GOOGLE_REDIRECT_URI=http://localhost:3000/api/v1/auth/google/callback</pre>
   `;
 }
 
-export function renderLoginPage(): string {
+export function renderLoginPage(slides?: AuthSlideImage[]): string {
   const content = `
     <div style="margin-bottom: 1.5rem;">
       <h2 style="font-size: 1.6rem; font-weight: 800; color: var(--mx-text-heading); margin-bottom: 0.35rem;">Sign In</h2>
@@ -380,7 +749,7 @@ export function renderLoginPage(): string {
       }
     </script>
   `;
-  return renderAuthShell('Sign In', content);
+  return renderAuthShell('Sign In', content, slides);
 }
 
 export function renderUnauthorizedPage(options?: { userRole?: string; requiredRoles?: string[]; returnUrl?: string; reason?: string }): string {
@@ -441,7 +810,7 @@ export function renderUnauthorizedPage(options?: { userRole?: string; requiredRo
   return renderAuthShell('403 Forbidden — Access Denied', content);
 }
 
-export function renderRegisterPage(): string {
+export function renderRegisterPage(slides?: AuthSlideImage[]): string {
   const countryOptions = Object.keys(COUNTRIES_DATA).sort((a, b) => {
     if (a === 'Nigeria') return -1;
     if (b === 'Nigeria') return 1;
@@ -497,6 +866,7 @@ export function renderRegisterPage(): string {
         required: true,
         options: [
           { value: 'PERSONAL', label: 'Personal Account' },
+          { value: 'FARMER', label: 'Farmer' },
           { value: 'VENDOR', label: 'I am a Vendor' },
           { value: 'ORGANIZATION', label: 'Organization' }
         ]
@@ -618,10 +988,11 @@ export function renderRegisterPage(): string {
         const accType = document.getElementById('accountType')?.value || 'PERSONAL';
         const roleMap = {
           'PERSONAL': 'BUYER',
+          'FARMER': 'FARMER',
           'VENDOR': 'SUPPLIER',
           'ORGANIZATION': 'COOPERATIVE'
         };
-        const initialRole = roleMap[accType] || 'SUPPLIER';
+        const initialRole = roleMap[accType] || 'BUYER';
 
         const payload = {
           firstName: document.getElementById('firstName').value.trim(),
@@ -664,7 +1035,7 @@ export function renderRegisterPage(): string {
       }
     </script>
   `;
-  return renderAuthShell('Register Account - Create Madox Account', content);
+  return renderAuthShell('Register Account - Create Madox Account', content, slides);
 }
 
 /**
@@ -819,6 +1190,14 @@ export function renderChooseLanguagePage(options: { userId?: string; accountType
 </head>
 <body>
   <div class="mx-lang-page-container">
+    <!-- Brand Logo -->
+    <div style="margin-bottom: 1.5rem; text-align: center;">
+      <a href="/" style="text-decoration: none; display: inline-flex; align-items: center; gap: 0.65rem;">
+        <img src="/assets/logo.png" alt="Madox Logo" style="height: 40px; width: auto; object-fit: contain; border-radius: 6px; background: #ffffff; padding: 2px; box-shadow: 0 2px 5px rgba(0,0,0,0.12);">
+        <span style="font-size: 1.25rem; font-weight: 800; color: #123C32; letter-spacing: -0.01em;">MADOX <span style="color: #D9A441;">AGRI</span></span>
+      </a>
+    </div>
+
     <!-- Top Icon Badge -->
     <div class="mx-lang-icon-badge">
       <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#137749" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -1139,6 +1518,14 @@ export function renderVerifyIdentityPage(options: { userId?: string; accountType
 </head>
 <body>
   <div class="mx-identity-container">
+    <!-- Brand Logo -->
+    <div style="margin-bottom: 1.5rem; text-align: center;">
+      <a href="/" style="text-decoration: none; display: inline-flex; align-items: center; gap: 0.65rem;">
+        <img src="/assets/logo.png" alt="Madox Logo" style="height: 40px; width: auto; object-fit: contain; border-radius: 6px; background: #ffffff; padding: 2px; box-shadow: 0 2px 5px rgba(0,0,0,0.12);">
+        <span style="font-size: 1.25rem; font-weight: 800; color: #123C32; letter-spacing: -0.01em;">MADOX <span style="color: #D9A441;">AGRI</span></span>
+      </a>
+    </div>
+
     <!-- Top Progress Bar (6 pills: 4 filled green, 2 beige) -->
     <div style="display: flex; justify-content: center; align-items: center; gap: 8px; margin-bottom: 2rem;">
       <span style="width: 34px; height: 4px; border-radius: 4px; background: #137749;"></span>
@@ -1361,7 +1748,7 @@ export function renderVerifyIdentityPage(options: { userId?: string; accountType
           window.location.href = returnUrl;
         } else if (accType === 'VENDOR') {
           window.location.href = '/vendor-workspace?userId=' + encodeURIComponent(uid);
-        } else if (accType === 'PERSONAL') {
+        } else if (accType === 'PERSONAL' || accType === 'FARMER') {
           window.location.href = '/buyer-workspace?userId=' + encodeURIComponent(uid);
         } else {
           window.location.href = '/verify-otp?userId=' + encodeURIComponent(uid);
@@ -1371,7 +1758,7 @@ export function renderVerifyIdentityPage(options: { userId?: string; accountType
           window.location.href = returnUrl;
         } else if (accType === 'VENDOR') {
           window.location.href = '/vendor-workspace';
-        } else if (accType === 'PERSONAL') {
+        } else if (accType === 'PERSONAL' || accType === 'FARMER') {
           window.location.href = '/buyer-workspace';
         } else {
           window.location.href = '/verify-otp';
@@ -1534,6 +1921,14 @@ export function renderVerifyOrganizationPage(options: {
 </head>
 <body>
   <div class="mx-org-verify-container">
+    <!-- Brand Logo -->
+    <div style="margin-bottom: 1.5rem; text-align: center;">
+      <a href="/" style="text-decoration: none; display: inline-flex; align-items: center; gap: 0.65rem;">
+        <img src="/assets/logo.png" alt="Madox Logo" style="height: 40px; width: auto; object-fit: contain; border-radius: 6px; background: #ffffff; padding: 2px; box-shadow: 0 2px 5px rgba(0,0,0,0.12);">
+        <span style="font-size: 1.25rem; font-weight: 800; color: #123C32; letter-spacing: -0.01em;">MADOX <span style="color: #D9A441;">AGRI</span></span>
+      </a>
+    </div>
+
     <!-- Top Progress Bar (6 pills: 5 filled green, 1 beige) -->
     <div style="display: flex; justify-content: center; align-items: center; gap: 8px; margin-bottom: 2rem;">
       <span style="width: 34px; height: 4px; border-radius: 4px; background: #137749;"></span>
@@ -1766,9 +2161,11 @@ export function renderIdentityVerifiedPage(options: {
     options.verifiedName ||
     (accountType === 'PERSONAL'
       ? 'VERIFIED USER'
-      : accountType === 'ORGANIZATION'
-        ? 'VERIFIED REPRESENTATIVE'
-        : 'VERIFIED VENDOR')
+      : accountType === 'FARMER'
+        ? 'VERIFIED FARMER'
+        : accountType === 'ORGANIZATION'
+          ? 'VERIFIED REPRESENTATIVE'
+          : 'VERIFIED VENDOR')
   ).toUpperCase();
   const formattedDob = formatVerifiedDob(options.dateOfBirth);
   const isOrganization = accountType === 'ORGANIZATION';
@@ -1777,7 +2174,7 @@ export function renderIdentityVerifiedPage(options: {
   const organizationName = options.organizationName?.trim().toUpperCase() || '';
 
   const defaultHomeUrl =
-    accountType === 'PERSONAL'
+    (accountType === 'PERSONAL' || accountType === 'FARMER')
       ? '/buyer-workspace'
       : accountType === 'ORGANIZATION'
         ? '/organizations'
@@ -1933,6 +2330,14 @@ export function renderIdentityVerifiedPage(options: {
 </head>
 <body>
   <div class="mx-verified-container">
+    <!-- Brand Logo -->
+    <div style="margin-bottom: 1.5rem; text-align: center;">
+      <a href="/" style="text-decoration: none; display: inline-flex; align-items: center; gap: 0.65rem;">
+        <img src="/assets/logo.png" alt="Madox Logo" style="height: 40px; width: auto; object-fit: contain; border-radius: 6px; background: #ffffff; padding: 2px; box-shadow: 0 2px 5px rgba(0,0,0,0.12);">
+        <span style="font-size: 1.25rem; font-weight: 800; color: #123C32; letter-spacing: -0.01em;">MADOX <span style="color: #D9A441;">AGRI</span></span>
+      </a>
+    </div>
+
     <!-- Top Progress Bar (6 pills: 4 filled green, 2 beige matching screenshot) -->
     <div class="mx-verified-pills">
       <span class="mx-verified-pill active"></span>

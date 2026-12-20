@@ -24,8 +24,20 @@ export class ProfileService {
     const user = this.repository.getUser(userId);
     if (!user) throw new Error(`User account '${userId}' not found.`);
 
-    const party = this.repository.getParty(user.partyId);
-    if (!party) throw new Error(`Core party entity '${user.partyId}' not found.`);
+    let party = this.repository.getParty(user.partyId);
+    if (!party) {
+      party = {
+        partyId: user.partyId || `pty_${userId}`,
+        partyType: 'INDIVIDUAL',
+        legalName: `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email,
+        displayName: `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email,
+        roles: (user.roles || ['BUYER']) as RoleCode[],
+        status: 'ACTIVE',
+        kycTier: 'TIER_1',
+        createdAt: user.createdAt || new Date().toISOString(),
+        updatedAt: user.updatedAt || new Date().toISOString()
+      };
+    }
 
     // 1. Gather farms registered under this party
     const userParticipant = this.repository.getAllParticipants().find(p => p.partyId === user.partyId);

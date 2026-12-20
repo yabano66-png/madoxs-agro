@@ -105,7 +105,8 @@ export function renderBackupDisasterRecoveryWorkspaceView(props: {
     { id: 'overview', label: 'Overview, RPO/RTO & Manual Backup' },
     { id: 'backups', label: `Backup Vault & Integrity (${summary.totalBackups})` },
     { id: 'restore_drills', label: `Isolated Restore Drills & Recovery (${summary.restoreTests.length})` },
-    { id: 'runbooks', label: `DR Runbooks, Retention & Config Protection (${summary.runbooks.length})` }
+    { id: 'runbooks', label: `DR Runbooks, Retention & Config Protection (${summary.runbooks.length})` },
+    { id: 'continuity_rpo_rto', label: 'Business Continuity Objectives' }
   ];
 
   const tabsHtml = `
@@ -310,7 +311,7 @@ export function renderBackupDisasterRecoveryWorkspaceView(props: {
     bodySectionHtml = `
       <div class="madox-card" style="padding:20px;margin-bottom:24px;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
-          <h3 style="margin:0;font-size:16px;color:#0F172A;">Encrypted Backup Archive Vault &amp; Verification</h3>
+          <h3 style="margin:0;font-size:16px;color:#0F172A;">Encrypted Backup Archives Vault &amp; Verification</h3>
           <form method="GET" action="/admin/backups" style="display:flex;gap:8px;align-items:center;">
             <input type="hidden" name="tab" value="backups" />
             <select name="scope" style="padding:6px 10px;border:1px solid #CBD5E1;border-radius:6px;font-size:12px;">
@@ -531,6 +532,54 @@ export function renderBackupDisasterRecoveryWorkspaceView(props: {
             `
             : `<div style="padding:12px;background:#FEF2F2;border-radius:6px;color:#991B1B;font-size:12px;font-weight:600;">Restricted: Only authorized MADOX_ADMIN personnel with <code>backups.restore</code> permission may execute production recovery.</div>`
         }
+      </div>
+    `;
+  } else if (activeTab === 'continuity_rpo_rto') {
+    bodySectionHtml = `
+      <div class="madox-card" style="padding:20px;margin-bottom:24px;">
+        <h3 style="margin:0 0 8px 0;font-size:16px;color:#0F172A;">Business Continuity Objectives — Recovery Point Objective (RPO) &amp; Recovery Time Objective (RTO) Targets</h3>
+        <p style="margin:0 0 14px 0;font-size:12px;color:#475569;">
+          Proposed recovery targets based on current infrastructure capabilities vs. demonstrated sandbox restore performance. Note: Sub-minute Point-in-Time Recovery (PITR) is <strong>not</strong> claimed without continuous PostgreSQL WAL archiving.
+        </p>
+        <div style="overflow-x:auto;">
+          <table class="madox-table" style="width:100%;border-collapse:collapse;font-size:12px;">
+            <thead>
+              <tr style="background:#F8FAFC;text-align:left;border-bottom:2px solid #E2E8F0;">
+                <th style="padding:10px;">Resilience Tier</th>
+                <th style="padding:10px;">Approval Status</th>
+                <th style="padding:10px;">Proposed RPO</th>
+                <th style="padding:10px;">Proposed RTO</th>
+                <th style="padding:10px;">Demonstrated Sandbox RTO</th>
+                <th style="padding:10px;">PITR Capability &amp; Architectural Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${summary.recoveryObjectives
+                .map(
+                  obj => `
+                <tr style="border-bottom:1px solid #E2E8F0;">
+                  <td style="padding:10px;font-weight:700;color:#0F172A;">${escapeHtml(obj.tierName)}</td>
+                  <td style="padding:10px;">
+                    <span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#FEF3C7;color:#92400E;">
+                      ${escapeHtml(obj.approvalState)}
+                    </span>
+                  </td>
+                  <td style="padding:10px;font-weight:700;">${obj.proposedRpoMinutes} mins</td>
+                  <td style="padding:10px;font-weight:700;">${obj.proposedRtoMinutes} mins</td>
+                  <td style="padding:10px;color:#15803D;font-weight:700;">
+                    ${obj.demonstratedRestoreTestRtoMs !== undefined ? `${obj.demonstratedRestoreTestRtoMs} ms (Sandbox Verified)` : 'Not Yet Tested'}
+                  </td>
+                  <td style="padding:10px;color:#475569;">
+                    <div><strong>${escapeHtml(obj.pitrCapabilityStatus)}</strong></div>
+                    <div style="margin-top:2px;">${escapeHtml(obj.pitrExplanation)}</div>
+                  </td>
+                </tr>
+              `
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </div>
       </div>
     `;
   } else {
