@@ -2126,6 +2126,11 @@ export function renderVendorDashboard(data: any, userContext: any): string {
         if (m) m.style.display = 'flex';
       }
 
+      function closeNewListingModal() {
+        var m = document.getElementById('new-listing-modal');
+        if (m) m.style.display = 'none';
+      }
+
       var currentRestockListingId = '';
       var currentEditListingId = '';
 

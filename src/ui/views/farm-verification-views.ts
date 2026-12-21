@@ -160,7 +160,7 @@ export function renderFarmVerificationPage(
       ` : ''}
 
       <!-- Main Form / Read-Only View Container -->
-      <form id="farmVerificationForm" onsubmit="handleVerificationSubmit(event)" style="display: flex; flex-direction: column; gap: 1.5rem;">
+      <form id="farmVerificationForm" onsubmit="submitFarmVerification(event)" style="display: flex; flex-direction: column; gap: 1.5rem;">
         
         <!-- SECTION A: FARM INFORMATION -->
         <div style="background: #ffffff; border: 1px solid #E2E8F0; border-radius: 12px; padding: 1.75rem; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
@@ -653,7 +653,8 @@ export function renderFarmVerificationPage(
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
 
-      async function submitFarmVerification() {
+      async function submitFarmVerification(e) {
+        if (e && typeof e.preventDefault === 'function') e.preventDefault();
         const btnText = document.getElementById('submitBtnText');
         const spinner = document.getElementById('submitBtnSpinner');
         const btn = document.getElementById('btnConfirmSubmit');

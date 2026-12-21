@@ -960,7 +960,7 @@ export function renderAdminSlideshowPage(
           box.innerHTML = '<span style="color:#a7f3d0; font-size:0.78rem;">Live image preview will appear here</span>';
           return;
         }
-        box.innerHTML = '<img src="' + url.replace(/"/g, '&quot;') + '" style="width:100%; height:100%; object-fit:cover;" onerror="this.parentElement.innerHTML=\\'<span style=\\\\'color:#fca5a5; font-size:0.78rem;\\\\'>Could not load image from this URL</span>\\'">';
+        box.innerHTML = '<img src="' + url.replace(/"/g, '&quot;') + '" style="width:100%; height:100%; object-fit:cover;" onerror="this.parentElement.textContent=\\'Could not load image from this URL\\'">';
       }
 
       function updateEditImagePreview(url) {

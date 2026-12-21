@@ -132,7 +132,15 @@ const BRIDGE_SCRIPT = `<script>
     var u = resolveUrl(actionAttr);
     if(!isLocalMatipUrl(u)) return;
     e.preventDefault();
-    var fd = new FormData(form);
+    var fd;
+    try {
+      fd = e.submitter ? new FormData(form, e.submitter) : new FormData(form);
+    } catch(_) {
+      fd = new FormData(form);
+      if (e.submitter && e.submitter.name) {
+        fd.append(e.submitter.name, e.submitter.value || '');
+      }
+    }
     var sp = new URLSearchParams();
     fd.forEach(function(v, k){ sp.append(k, typeof v === 'string' ? v : (v && v.name ? v.name : '')); });
     window.fetch(u.pathname + u.search, {
@@ -141,11 +149,19 @@ const BRIDGE_SCRIPT = `<script>
       body: sp.toString(),
       redirect: 'follow'
     }).then(function(resp){
+      if (resp.status >= 400) {
+        return resp.text().then(function(txt){
+          var msg = '';
+          try { var d = JSON.parse(txt); msg = d.error || d.message || ''; } catch(_) { msg = String(txt || '').replace(/<[^>]+>/g, ' ').trim().slice(0, 240); }
+          alert(msg || ('Request failed (' + resp.status + ')'));
+        }).catch(function(){}).then(function(){ return null; });
+      }
       if(resp.url && resp.url !== window.location.href){
         window.location.href = resp.url;
       } else {
         window.location.reload();
       }
+      return null;
     }).catch(function(){
       window.location.reload();
     });

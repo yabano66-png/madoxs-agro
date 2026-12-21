@@ -723,7 +723,7 @@ class MainActivity : AppCompatActivity() {
             val host = uri.host?.lowercase() ?: ""
             if (host == LOCAL_HOST || host == "localhost") {
                 val path = uri.path ?: ""
-                if (path.contains("/download", ignoreCase = true)) {
+                if (path.contains("/download", ignoreCase = true) || path.contains("/export", ignoreCase = true)) {
                     downloadFile(uri.toString(), "", "application/octet-stream")
                     return true
                 }

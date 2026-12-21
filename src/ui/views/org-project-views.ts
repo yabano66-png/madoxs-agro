@@ -187,6 +187,52 @@ export function renderSuperAdminOrgSubscriptionControls(rawPolicy?: any): string
           </button>
         </div>
       </form>
+
+      <script>
+        async function submitOrgSubscriptionPolicy(e) {
+          e.preventDefault();
+          var btn = document.getElementById('btn-save-org-policy');
+          if (btn) { btn.disabled = true; btn.textContent = 'Saving Organization Policy...'; }
+          var banner = document.getElementById('org-policy-feedback-banner');
+          try {
+            var payload = {
+              tierName: document.getElementById('osp-tier-name').value.trim(),
+              monthlyFeeNgn: parseFloat(document.getElementById('osp-monthly-fee').value),
+              annualDiscountPercent: parseFloat(document.getElementById('osp-annual-discount').value),
+              platformMarkupPercent: parseFloat(document.getElementById('osp-markup').value),
+              maxEnrolledFarmers: parseInt(document.getElementById('osp-max-farmers').value, 10),
+              maxStaffSeats: parseInt(document.getElementById('osp-max-staff').value, 10),
+              freePromotionEnabled: document.getElementById('osp-promo-toggle').checked,
+              freePromotionEndDate: document.getElementById('osp-promo-date').value.trim(),
+              freePromotionDaysLeft: parseInt(document.getElementById('osp-promo-days').value, 10)
+            };
+            var res = await fetch('/api/v1/admin/organization-subscription-policy', {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+            var data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Failed to update organization policy');
+            if (banner) {
+              banner.style.display = 'block';
+              banner.style.background = '#ecfdf5';
+              banner.style.color = '#065f46';
+              banner.style.border = '1px solid #34d399';
+              banner.textContent = 'Organization subscription policy saved successfully!';
+            }
+            setTimeout(function() { window.location.reload(); }, 800);
+          } catch (err) {
+            if (banner) {
+              banner.style.display = 'block';
+              banner.style.background = '#fef2f2';
+              banner.style.color = '#991b1b';
+              banner.style.border = '1px solid #f87171';
+              banner.textContent = err.message || 'Failed to update policy';
+            }
+            if (btn) { btn.disabled = false; btn.textContent = 'Save Organization Policy'; }
+          }
+        }
+      </script>
     </div>
   `;
 }

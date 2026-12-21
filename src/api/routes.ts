@@ -214,6 +214,13 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
       res.end(html);
     };
 
+    const renderUnauthorizedView = (reason: string) => renderUnauthorizedPage({ reason });
+
+    const redirect = (location: string) => {
+      res.writeHead(302, { Location: location });
+      return res.end();
+    };
+
     const readRawBody = async (): Promise<string> => {
       let body = '';
       for await (const chunk of req) {
@@ -224,6 +231,12 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
 
     const readBody = async () => {
       const raw = await readRawBody();
+      const contentType = String(req.headers['content-type'] || '').toLowerCase();
+      if (contentType.includes('application/x-www-form-urlencoded')) {
+        const parsed: Record<string, string> = {};
+        new URLSearchParams(raw).forEach((value, key) => { parsed[key] = value; });
+        return parsed;
+      }
       return JSON.parse(raw || '{}');
     };
 
@@ -5633,6 +5646,11 @@ self.addEventListener('fetch', (event) => {
           const shipmentId = url.pathname.replace('/api/v1/logistics/shipments/', '').replace('/dispatch', '');
           const body = await readBody();
           const shipment = logisticsService.dispatchShipment(context, shipmentId, body);
+          const acceptsHtml = req.headers.accept?.includes('text/html') || req.headers['content-type']?.includes('form');
+          if (acceptsHtml) {
+            res.writeHead(302, { Location: `/logistics/shipments/${shipmentId}` });
+            return res.end();
+          }
           return sendJson(200, { success: true, shipment });
         } catch (err: any) {
           return sendJson(err.message.includes('Access Denied') ? 403 : 400, { error: err.message });
@@ -5677,6 +5695,11 @@ self.addEventListener('fetch', (event) => {
           const shipmentId = url.pathname.replace('/api/v1/logistics/shipments/', '').replace('/arrive', '');
           const body = await readBody();
           const shipment = logisticsService.recordArrival(context, shipmentId, body.locationName);
+          const acceptsHtml = req.headers.accept?.includes('text/html') || req.headers['content-type']?.includes('form');
+          if (acceptsHtml) {
+            res.writeHead(302, { Location: `/logistics/shipments/${shipmentId}` });
+            return res.end();
+          }
           return sendJson(200, { success: true, shipment });
         } catch (err: any) {
           return sendJson(err.message.includes('Access Denied') ? 403 : 400, { error: err.message });

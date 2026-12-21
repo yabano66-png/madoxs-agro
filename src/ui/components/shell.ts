@@ -625,7 +625,7 @@ export function renderAppShell(
             <div id="madoxNotificationPopover" class="mx-notif-popover" style="display: none; position: absolute; right: 0; top: 100%; margin-top: 8px; width: 340px; background: #ffffff; border: 1px solid #E2E8F0; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); z-index: 1000; overflow: hidden;">
               <div class="mx-notif-popover-header" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid #F1F5F9; background: #FAFAFA;">
                 <h4 class="mx-notif-popover-title" style="margin: 0; font-size: 0.95rem; font-weight: 700; color: #1E293B;">Notifications</h4>
-                <button type="button" id="markAllReadBtn" onclick="markAllNotificationsAsRead(event)" style="background: none; border: none; color: #0284C7; font-size: 0.8rem; font-weight: 600; cursor: pointer; padding: 0;">Mark all read</button>
+                <button type="button" id="markAllReadBtn" onclick="markAllNotificationsRead(event)" style="background: none; border: none; color: #0284C7; font-size: 0.8rem; font-weight: 600; cursor: pointer; padding: 0;">Mark all read</button>
               </div>
               <div id="madoxNotificationList" style="max-height: 360px; overflow-y: auto; padding: 8px 12px;">
                 <div class="mx-notif-empty" style="text-align: center; padding: 24px 12px; color: #64748B;">
