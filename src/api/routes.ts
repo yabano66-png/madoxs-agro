@@ -602,8 +602,8 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
             initialQuery: url.searchParams.get('q') || undefined
           }));
         } catch (err: any) {
-          console.error('Error rendering Ask AI Chat page:', err);
-          return sendHtml(500, `<h1>Error loading Ask AI Chat</h1><p>${err.message}</p><p><a href="/dashboard">Return to Dashboard</a></p>`);
+          console.error('Error rendering Customer Support Chat page:', err);
+          return sendHtml(500, `<h1>Error loading Customer Support Chat</h1><p>${err.message}</p><p><a href="/dashboard">Return to Dashboard</a></p>`);
         }
       }
       if (method === 'GET' && url.pathname === '/unauthorized') {
@@ -8041,7 +8041,7 @@ self.addEventListener('fetch', (event) => {
         return res.end();
       }
 
-      // REST API: POST /api/v1/ai/ask - Ask AI Platform Assistant
+      // REST API: POST /api/v1/ai/ask - Customer Support Knowledge Base Assistant
       if (method === 'POST' && url.pathname === '/api/v1/ai/ask') {
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -8075,12 +8075,12 @@ self.addEventListener('fetch', (event) => {
           const body = await readBody();
           const question = (body.question || body.query || body.prompt || '').toString();
           const currentPath = (body.currentPath || body.pathname || '').toString();
-          console.log(`[Ask AI] Received query: "${question}" (User: ${context.user?.email || 'guest'})`);
+          console.log(`[Customer Support] Received query: "${question}" (User: ${context.user?.email || 'guest'})`);
           const result = await askAiService.answerQuestion(context, question, currentPath);
-          console.log(`[Ask AI] Responded with ${result.answer.length} characters`);
+          console.log(`[Customer Support] Responded with ${result.answer.length} characters`);
           return sendJson(200, { success: true, ...result });
         } catch (err: any) {
-          console.error('[Ask AI] Error processing request:', err);
+          console.error('[Customer Support] Error processing request:', err);
           return sendJson(400, { error: err.message || 'Failed to process AI query' });
         }
       }

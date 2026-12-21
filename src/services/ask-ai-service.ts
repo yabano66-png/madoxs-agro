@@ -1,6 +1,6 @@
 /**
  * Madox Agricultural Transaction & Intelligence Platform (MAIP/MATIP)
- * Ask AI Assistant Service & Platform Knowledge Base
+ * Customer Support Knowledge Base & Assistant Service
  * (c) Madox Consulting Ltd. All Rights Reserved.
  */
 
@@ -31,7 +31,7 @@ export class AskAiService {
 
     if (!q) {
       return {
-        answer: `Hello **${userName}**! I am your **Madox AI Assistant (Ask AI)**. You are signed in as **${roleName}**.\n\nI can help you navigate MAIP, verify your farm, manage orders, understand wallet funding and payments, guide farmer enrollments, and troubleshoot platform issues.\n\nWhat would you like assistance with today?`,
+        answer: `Hello **${userName}**! I am your **Customer Support Assistant**. You are signed in as **${roleName}**.\n\nI can help you navigate MAIP, verify your farm, manage orders, understand wallet funding and payments, guide farmer enrollments, and troubleshoot platform issues.\n\nWhat would you like assistance with today?`,
         suggestedLinks: this.getDefaultLinksForRole(primaryRole, context.user.accountType),
         role: roleName
       };
@@ -497,7 +497,7 @@ Provide a helpful, professional, concise, and accurate answer in Markdown format
           if (text) return text.trim();
         }
       } catch (err) {
-        console.warn('[Ask AI] External Gemini LLM call failed, falling back to built-in knowledge base:', err);
+        console.warn('[Customer Support] External Gemini LLM call failed, falling back to built-in knowledge base:', err);
       }
     }
 
@@ -530,7 +530,7 @@ Provide a helpful, professional, concise, and accurate answer in Markdown format
           if (text) return text.trim();
         }
       } catch (err) {
-        console.warn('[Ask AI] External OpenAI LLM call failed, falling back to built-in knowledge base:', err);
+        console.warn('[Customer Support] External OpenAI LLM call failed, falling back to built-in knowledge base:', err);
       }
     }
 

@@ -228,7 +228,7 @@ export function renderProfilePage(profile: UserProfileView): string {
             ${renderIcon('phone', { size: 18 })}
             Help, Guidance &amp; Customer Support
           </strong>
-          <p style="margin: 0.2rem 0 0 0; font-size: 0.8rem; color: var(--mx-text-muted, #64748B);">Access platform documentation, operational assistance, AI guidance, and support resolution.</p>
+          <p style="margin: 0.2rem 0 0 0; font-size: 0.8rem; color: var(--mx-text-muted, #64748B);">Access platform documentation, operational assistance, live Customer Care chat, and support resolution.</p>
         </div>
         <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
           <a href="/support" class="mx-btn mx-btn-primary" style="display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.65rem 1.15rem; border-radius: 8px; font-weight: 700; text-decoration: none; background: #047857; border-color: #047857; color: #ffffff;">
@@ -236,8 +236,8 @@ export function renderProfilePage(profile: UserProfileView): string {
             <span>Open Support Desk</span>
           </a>
           <a href="/chat" class="mx-btn mx-btn-outline" style="display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.65rem 1.15rem; border-radius: 8px; font-weight: 700; text-decoration: none; border: 1.5px solid #047857; color: #047857; background: transparent;">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/><path d="M5 3v4"/><path d="M19 17v4"/></svg>
-            <span>Ask AI Assistant</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+            <span>Customer Support Chat</span>
           </a>
           <button type="button" onclick="openAskAiModal('ticket')" class="mx-btn mx-btn-secondary" style="display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.65rem 1.15rem; border-radius: 8px; font-weight: 600; cursor: pointer;">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>

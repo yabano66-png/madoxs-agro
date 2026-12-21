@@ -108,7 +108,7 @@ export const VENDOR_NAVIGATION_ITEMS: NavItemConfig[] = [
   { id: 'wallet', label: 'Wallet', url: '/vendor-workspace?tab=wallet', icon: 'dollar-sign' },
   { id: 'vendor_farmers', label: 'Farmers', url: '/vendor-workspace?tab=farmers', icon: 'users' },
   { id: 'financing', label: 'Capital & Grants', url: '/financing', icon: 'trending-up' },
-  { id: 'chat', label: 'Ask AI Chat', url: '/chat', icon: 'sparkles' },
+  { id: 'chat', label: 'Customer Support', url: '/chat', icon: 'phone' },
   { id: 'profile', label: 'My Profile & Settings', url: '/profile', icon: 'user' }
 ];
 
@@ -118,7 +118,8 @@ export const PERSONAL_NAVIGATION_ITEMS: NavItemConfig[] = [
   { id: 'personal_orders', label: 'Orders', url: '/buyer-workspace?tab=orders', icon: 'shopping-bag' },
   { id: 'personal_transactions', label: 'Transaction History', url: '/buyer-workspace?tab=transactions', icon: 'file-text' },
   { id: 'wallet', label: 'Wallet', url: '/buyer-workspace?tab=wallet', icon: 'dollar-sign' },
-  { id: 'financing', label: 'Capital and Grant', url: '/financing', icon: 'trending-up' }
+  { id: 'financing', label: 'Capital and Grant', url: '/financing', icon: 'trending-up' },
+  { id: 'chat', label: 'Customer Support', url: '/chat', icon: 'phone' }
 ];
 
 export const ORGANIZATION_NAVIGATION_ITEMS: NavItemConfig[] = [
@@ -130,7 +131,8 @@ export const ORGANIZATION_NAVIGATION_ITEMS: NavItemConfig[] = [
   { id: 'org_reports', label: 'Reports', url: '/organization?tab=reports', icon: 'file-text' },
   { id: 'wallet', label: 'Wallet', url: '/organization?tab=wallet', icon: 'dollar-sign' },
   { id: 'org_farmers', label: 'Farmers', url: '/organization?tab=farmers', icon: 'users' },
-  { id: 'financing', label: 'Capital & Grants', url: '/financing', icon: 'trending-up' }
+  { id: 'financing', label: 'Capital & Grants', url: '/financing', icon: 'trending-up' },
+  { id: 'chat', label: 'Customer Support', url: '/chat', icon: 'phone' }
 ];
 
 /**
@@ -146,7 +148,7 @@ export const MADOX_NAVIGATION_GROUPS: NavGroupConfig[] = [
       { id: 'search', label: 'Global Search & Discovery', url: '/search', icon: 'search' },
       { id: 'notifications', label: 'Notification Center', url: '/notifications', icon: 'bell' },
       { id: 'wallet', label: 'Digital Wallet', url: '/wallet', icon: 'dollar-sign' },
-      { id: 'chat', label: 'Ask AI Chat', url: '/chat', icon: 'sparkles' },
+      { id: 'chat', label: 'Customer Support', url: '/chat', icon: 'phone' },
       { id: 'profile', label: 'My Profile & Settings', url: '/profile', icon: 'user' }
     ]
   },
@@ -315,12 +317,6 @@ export function renderAppShell(
         url: '/farm-verification',
         icon: 'shield-check'
       });
-      navItems.push({
-        id: 'chat',
-        label: 'Ask AI Chat',
-        url: '/chat',
-        icon: 'sparkles'
-      });
     }
 
     navGroupsMarkup = `
@@ -369,7 +365,8 @@ export function renderAppShell(
             (item.id === 'org_customer_orders' && activeId === 'org_orders') ||
             (item.id === 'marketplace' && activeId === 'marketplace') ||
             (item.id === 'wallet' && activeId === 'wallet') ||
-            (item.id === 'financing' && activeId === 'financing');
+            (item.id === 'financing' && activeId === 'financing') ||
+            (item.id === 'chat' && (activeId === 'chat' || activeId === 'ask_ai'));
           const badge = item.badge !== undefined ? `<span class="mx-nav-badge">${item.badge}</span>` : '';
           return `
             <a href="${item.url}" class="mx-nav-item${isActive ? ' active' : ''}" id="nav_${item.id}" data-org-nav="${item.id}">
@@ -396,7 +393,7 @@ export function renderAppShell(
       `}
       <div class="mx-nav-group">
         ${VENDOR_NAVIGATION_ITEMS.map(item => {
-          const isActive = item.id === activeId || (item.id === 'vendor_inputs' && (activeId === 'vendor_workspace' || activeId === 'vendors' || activeId === 'vendor_dashboard'));
+          const isActive = item.id === activeId || (item.id === 'vendor_inputs' && (activeId === 'vendor_workspace' || activeId === 'vendors' || activeId === 'vendor_dashboard')) || (item.id === 'chat' && (activeId === 'chat' || activeId === 'ask_ai'));
           const badge = item.badge !== undefined ? `<span class="mx-nav-badge">${item.badge}</span>` : '';
           return `
             <a href="${item.url}" class="mx-nav-item${isActive ? ' active' : ''}" id="nav_${item.id}" data-vendor-nav="${item.id}">
@@ -549,7 +546,7 @@ export function renderAppShell(
 </head>
 <body>
   <div class="mx-shell">
-    <div class="mx-sidebar-backdrop" id="mxSidebarBackdrop" onclick="toggleSidebar()" aria-hidden="true"></div>
+    <div class="mx-sidebar-backdrop" id="mxSidebarBackdrop" aria-hidden="true"></div>
 
     <!-- Desktop & Mobile Sidebar -->
     <aside class="mx-sidebar" id="mxSidebar" aria-label="Main Navigation">
@@ -566,7 +563,7 @@ export function renderAppShell(
               </div>
             </div>
           </div>
-          <button type="button" class="mx-sidebar-close-btn" onclick="toggleSidebar()" aria-label="Close navigation" title="Close menu">
+          <button type="button" class="mx-sidebar-close-btn" aria-label="Close navigation" title="Close menu">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="18" y1="6" x2="6" y2="18"></line>
               <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -600,7 +597,7 @@ export function renderAppShell(
       <!-- Sticky Topbar -->
       <header class="mx-topbar" role="banner">
         <div style="display: flex; align-items: center; gap: 1rem;">
-          <button type="button" class="mx-mobile-toggle" onclick="toggleSidebar()" aria-label="Open navigation menu">
+          <button type="button" class="mx-mobile-toggle" aria-label="Open navigation menu" aria-controls="mxSidebar" aria-expanded="false">
             ${renderIcon('menu', { size: 22 })}
           </button>
           <div class="mx-topbar-search" style="position: relative;">
@@ -672,20 +669,14 @@ export function renderAppShell(
     </div>
   </div>
 
-  <!-- Global Floating "Ask AI" Button (Redirects to Dedicated Platform AI Chat) -->
-  <button type="button" id="globalAskAiFab" onclick="window.location.href='/chat'" title="Ask AI — Platform Guidance &amp; Assistant" style="${props.activeNavId === 'chat' ? 'display: none !important;' : ''} position: fixed; bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px)); right: calc(1.25rem + env(safe-area-inset-right, 0px)); z-index: 880; display: inline-flex; align-items: center; gap: 0.55rem; padding: 0.7rem 1.25rem; border-radius: 9999px; background: linear-gradient(135deg, #047857 0%, #065F46 100%); color: #ffffff; font-weight: 700; font-size: 0.92rem; border: none; cursor: pointer; box-shadow: 0 10px 25px -5px rgba(4, 120, 87, 0.45); transition: transform 0.15s ease, box-shadow 0.15s ease;" onmouseover="this.style.transform='scale(1.05)'; this.style.boxShadow='0 14px 28px -4px rgba(4, 120, 87, 0.55)'" onmouseout="this.style.transform='scale(1)'; this.style.boxShadow='0 10px 25px -5px rgba(4, 120, 87, 0.45)'">
-    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
-      <path d="M5 3v4"/>
-      <path d="M19 17v4"/>
-      <path d="M3 5h4"/>
-      <path d="M17 19h4"/>
-    </svg>
-    <span>Ask AI</span>
+  <!-- Global Floating "Customer Support" Button (Redirects to Dedicated Customer Support Chat) -->
+  <button type="button" id="globalAskAiFab" onclick="window.location.href='/chat'" title="Customer Support — Chat with Customer Care" style="${['chat', 'ask_ai', 'support', 'support_portal', 'support_queue'].includes(props.activeNavId || '') ? 'display: none !important;' : ''} position: fixed; bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px)); right: calc(1.25rem + env(safe-area-inset-right, 0px)); z-index: 880; display: inline-flex; align-items: center; gap: 0.55rem; padding: 0.7rem 1.25rem; border-radius: 9999px; background: linear-gradient(135deg, #047857 0%, #065F46 100%); color: #ffffff; font-weight: 700; font-size: 0.92rem; border: none; cursor: pointer; box-shadow: 0 10px 25px -5px rgba(4, 120, 87, 0.45); transition: transform 0.15s ease, box-shadow 0.15s ease;" onmouseover="this.style.transform='scale(1.05)'; this.style.boxShadow='0 14px 28px -4px rgba(4, 120, 87, 0.55)'" onmouseout="this.style.transform='scale(1)'; this.style.boxShadow='0 10px 25px -5px rgba(4, 120, 87, 0.45)'">
+    ${renderIcon('phone', { size: 18 })}
+    <span>Customer Support</span>
   </button>
   <button type="button" id="globalNeedHelpFab" onclick="window.location.href='/chat'" style="display:none;" aria-hidden="true"></button>
 
-  <!-- Universal Ask AI & Support Modal -->
+  <!-- Universal Customer Support & Ticket Modal -->
   <div id="askAiModal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); z-index: 10002; align-items: center; justify-content: center; padding: 1rem; backdrop-filter: blur(2px);" onclick="if(event.target===this) closeAskAiModal()">
     <div style="background: var(--mx-surface, #ffffff); border-radius: 14px; max-width: 600px; width: 100%; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.3); max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--mx-border, #E2E8F0);">
       
@@ -693,36 +684,32 @@ export function renderAppShell(
       <div style="padding: 1rem 1.25rem; background: #065F46; color: #ffffff; display: flex; align-items: center; justify-content: space-between;">
         <div style="display: flex; align-items: center; gap: 0.65rem;">
           <div style="width: 34px; height: 34px; border-radius: 50%; background: rgba(255,255,255,0.2); display: flex; align-items: center; justify-content: center; color: #ffffff;">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
-              <path d="M5 3v4"/>
-              <path d="M19 17v4"/>
-            </svg>
+            ${renderIcon('phone', { size: 19 })}
           </div>
           <div>
             <div style="display: flex; align-items: center; gap: 0.45rem;">
-              <h3 style="margin: 0; font-size: 1.1rem; font-weight: 700; color: #ffffff; letter-spacing: -0.01em;">Ask AI Platform Assistant</h3>
-              <span id="askAiRoleBadge" style="background: rgba(255,255,255,0.25); color: #ffffff; font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 9999px; text-transform: uppercase;">MAIP AI</span>
+              <h3 style="margin: 0; font-size: 1.1rem; font-weight: 700; color: #ffffff; letter-spacing: -0.01em;">Customer Support</h3>
+              <span id="askAiRoleBadge" style="background: rgba(255,255,255,0.25); color: #ffffff; font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 9999px; text-transform: uppercase;">CUSTOMER CARE</span>
             </div>
-            <div style="font-size: 0.78rem; color: rgba(255,255,255,0.85); margin-top: 2px;">Smart navigation, trade guidance &amp; order assistant</div>
+            <div style="font-size: 0.78rem; color: rgba(255,255,255,0.85); margin-top: 2px;">Chat directly with our Customer Care team</div>
           </div>
         </div>
         <div style="display: flex; align-items: center; gap: 0.5rem;">
-          <button type="button" id="askAiViewToggleBtn" onclick="toggleAskAiModalView()" title="Switch between Ask AI &amp; Support Ticket" style="background: rgba(255,255,255,0.18); border: none; color: #ffffff; border-radius: 6px; padding: 0.35rem 0.75rem; font-size: 0.8rem; font-weight: 600; cursor: pointer; transition: background 0.15s ease;">Raise Ticket</button>
+          <button type="button" id="askAiViewToggleBtn" onclick="toggleAskAiModalView()" title="Switch between Customer Support Chat &amp; Support Ticket" style="background: rgba(255,255,255,0.18); border: none; color: #ffffff; border-radius: 6px; padding: 0.35rem 0.75rem; font-size: 0.8rem; font-weight: 600; cursor: pointer; transition: background 0.15s ease;">Raise Ticket</button>
           <button type="button" onclick="closeAskAiModal()" style="background: transparent; border: none; color: #ffffff; font-size: 1.5rem; line-height: 1; cursor: pointer; padding: 0 0.35rem;" aria-label="Close">&times;</button>
         </div>
       </div>
 
-      <!-- View 1: AI Chat Assistant View -->
+      <!-- View 1: Customer Support Chat View -->
       <div id="askAiChatView" style="display: flex; flex-direction: column; flex: 1; height: 470px; max-height: calc(90vh - 120px);">
         <!-- Messages Scroll Area -->
-        <div id="askAiChatMessages" style="flex: 1; overflow-y: auto; padding: 1.15rem; display: flex; flex-direction: column; gap: 0.85rem; background: var(--mx-surface, #ffffff);">
+        <div id="askAiChatMessages" style="flex: 1; overflow-y: auto; padding: 1.15rem; padding-bottom: 5.5rem; display: flex; flex-direction: column; gap: 0.85rem; background: var(--mx-surface, #ffffff);">
           <!-- Greeting Bubble -->
           <div style="display: flex; gap: 0.65rem; align-items: flex-start;">
-            <div style="width: 30px; height: 30px; border-radius: 50%; background: #047857; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 700; flex-shrink: 0;">AI</div>
+            <div style="width: 30px; height: 30px; border-radius: 50%; background: #047857; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 0.72rem; font-weight: 700; flex-shrink: 0;">CS</div>
             <div style="background: #F0FDF4; border: 1px solid #DCFCE7; border-radius: 10px; padding: 0.8rem 1rem; font-size: 0.875rem; color: #166534; line-height: 1.5; max-width: 90%;">
-              <p style="margin: 0 0 0.4rem 0; font-weight: 700; color: #14532D;">Welcome to Madox Platform Assistant!</p>
-              <p style="margin: 0;">I can help guide you through navigation, orders, payments, wallet funding, and role-specific workflows. Choose a quick question below or ask me anything.</p>
+              <p style="margin: 0 0 0.4rem 0; font-weight: 700; color: #14532D;">Welcome to Madox Customer Support!</p>
+              <p style="margin: 0;">Chat directly with our Customer Care team about orders, payments, wallet funding, and account help. Choose a quick topic below or type your message.</p>
             </div>
           </div>
 
@@ -737,7 +724,7 @@ export function renderAppShell(
 
         <!-- Chat Input Form -->
         <form id="askAiChatForm" onsubmit="handleAskAiSubmit(event)" style="padding: 0.75rem 1rem; border-top: 1px solid var(--mx-border, #E2E8F0); background: #FAF7F2; display: flex; gap: 0.5rem; align-items: center; margin: 0;">
-          <input type="text" id="askAiInput" class="mx-input" placeholder="Ask anything about MAIP, orders, wallet, navigation..." autocomplete="off" style="flex: 1; padding: 0.6rem 0.85rem; font-size: 0.88rem; border-radius: 8px;" />
+          <input type="text" id="askAiInput" class="mx-input" placeholder="Type your message to Customer Care..." autocomplete="off" style="flex: 1; padding: 0.6rem 0.85rem; font-size: 0.88rem; border-radius: 8px;" />
           <button type="submit" id="askAiSendBtn" class="mx-btn mx-btn-primary" style="display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.6rem 1.15rem; font-weight: 700; border-radius: 8px;">
             <span>Send</span>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
@@ -756,12 +743,13 @@ export function renderAppShell(
           <div>
             <label for="nhCategory" style="display: block; font-weight: 600; margin-bottom: 0.35rem; font-size: 0.85rem;">Complaint / Need Category *</label>
             <select id="nhCategory" class="mx-input" required style="width: 100%;">
-              <option value="GENERAL_INQUIRY">General Platform Inquiry / Guidance</option>
-              <option value="PAYMENT_ESCROW">Payment, Wallet Funding &amp; Escrow Transfer</option>
-              <option value="ORDER_FULFILLMENT">Customer Order, Shipment &amp; Logistics</option>
-              <option value="COMMODITY_PRICING">Commodity Lots, Quality &amp; Warehouse Intake</option>
-              <option value="ACCOUNT_PROFILE">Account Settings, Transaction PIN &amp; KYC</option>
-              <option value="OTHER">Other Issue / Feedback</option>
+              <option value="GENERAL_QUESTIONS">General Platform Inquiry / Guidance</option>
+              <option value="PAYMENT_ISSUES">Payment, Wallet Funding &amp; Escrow Transfer</option>
+              <option value="ORDERS_DELIVERY">Customer Order, Shipment &amp; Logistics</option>
+              <option value="MARKETPLACE_PROCUREMENT">Commodity Lots, Quality &amp; Warehouse Intake</option>
+              <option value="ACCOUNT_LOGIN">Account Settings, Transaction PIN &amp; KYC</option>
+              <option value="VENDOR_SUPPLIER_ISSUES">Vendor / Input Issue</option>
+              <option value="COMPLAINTS_DISPUTES">Other Issue / Feedback</option>
             </select>
           </div>
 
@@ -787,7 +775,7 @@ export function renderAppShell(
           <div id="needHelpStatusMsg" style="display: none; padding: 0.65rem 0.85rem; border-radius: 6px; font-size: 0.85rem;"></div>
 
           <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
-            <button type="button" class="mx-btn mx-btn-secondary" onclick="toggleAskAiModalView('chat')">&larr; Back to Ask AI</button>
+            <button type="button" class="mx-btn mx-btn-secondary" onclick="toggleAskAiModalView('chat')">&larr; Back to Customer Support</button>
             <div style="display: flex; gap: 0.5rem; margin-left: auto;">
               <button type="button" class="mx-btn mx-btn-secondary" onclick="closeAskAiModal()">Cancel</button>
               <button type="submit" id="btnSubmitNeedHelp" class="mx-btn mx-btn-primary">Submit Ticket</button>
@@ -802,25 +790,6 @@ export function renderAppShell(
 
   <!-- Global Design System Interactive Scripts -->
   <script>
-    function toggleSidebar() {
-      const sb = document.getElementById('mxSidebar');
-      const bd = document.getElementById('mxSidebarBackdrop');
-      if (sb) sb.classList.toggle('open');
-      if (bd) bd.classList.toggle('open');
-    }
-
-    function closeSidebar() {
-      const sb = document.getElementById('mxSidebar');
-      const bd = document.getElementById('mxSidebarBackdrop');
-      if (sb) sb.classList.remove('open');
-      if (bd) bd.classList.remove('open');
-    }
-
-    document.addEventListener('click', (e) => {
-      const item = e.target && e.target.closest ? e.target.closest('#mxSidebar .mx-nav-item') : null;
-      if (item) closeSidebar();
-    });
-
     (function initGlobalSearchAutocomplete() {
       const input = document.getElementById('mxGlobalSearchInput');
       const dropdown = document.getElementById('mxGlobalSearchDropdown');
@@ -1166,7 +1135,7 @@ export function renderAppShell(
           '</svg>' +
         '</div>' +
         '<div style="font-weight: 600; font-size: 0.95rem; color: #3A2323; margin-bottom: 0.35rem;">No notifications yet</div>' +
-        '<div style="font-size: 0.82rem; color: #9E8C8C; line-height: 1.45;">You\'re all caught up! New updates from platform administrators will appear here.</div>' +
+        '<div style="font-size: 0.82rem; color: #9E8C8C; line-height: 1.45;">You\\'re all caught up! New updates from platform administrators will appear here.</div>' +
       '</div>';
     }
 
@@ -1225,13 +1194,13 @@ export function renderAppShell(
                   : '';
 
                 const markReadBtn = !isRead
-                  ? '<button type="button" class="mx-notif-mark-read-btn" onclick="markSingleNotifRead(event, \'' + notifId + '\')" title="Mark as read" style="background: none; border: 1px solid rgba(4, 120, 87, 0.35); color: #047857; padding: 2px 7px; border-radius: 4px; font-size: 0.72rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; transition: all 0.15s ease;">' +
+                  ? '<button type="button" class="mx-notif-mark-read-btn" onclick="markSingleNotifRead(event, \\'' + notifId + '\\')" title="Mark as read" style="background: none; border: 1px solid rgba(4, 120, 87, 0.35); color: #047857; padding: 2px 7px; border-radius: 4px; font-size: 0.72rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; transition: all 0.15s ease;">' +
                       '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' +
                       'Mark read' +
                     '</button>'
                   : '<span class="mx-notif-read-label" style="font-size: 0.72rem; color: #9E8C8C; font-weight: 500;">Read</span>';
 
-                const deleteBtn = '<button type="button" class="mx-notif-delete-btn" onclick="deleteSingleNotif(event, \'' + notifId + '\')" title="Delete notification" style="background: none; border: none; color: #9E8C8C; padding: 4px; border-radius: 4px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: color 0.15s ease;" onmouseover="this.style.color=\'#dc2626\'" onmouseout="this.style.color=\'#9E8C8C\'">' +
+                const deleteBtn = '<button type="button" class="mx-notif-delete-btn" onclick="deleteSingleNotif(event, \\'' + notifId + '\\')" title="Delete notification" style="background: none; border: none; color: #9E8C8C; padding: 4px; border-radius: 4px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: color 0.15s ease;" onmouseover="this.style.color=\\'#dc2626\\'" onmouseout="this.style.color=\\'#9E8C8C\\'">' +
                     '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
                       '<polyline points="3 6 5 6 21 6"/>' +
                       '<path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>' +
@@ -1390,7 +1359,7 @@ export function renderAppShell(
       }
     }
 
-    // Ask AI Modal & Interactive Assistant Handlers
+    // Customer Support Modal & Interactive Handlers
     function openAskAiModal(targetView) {
       if (targetView === 'ticket') {
         window.location.href = '/support';
@@ -1416,7 +1385,7 @@ export function renderAppShell(
       if (shouldShowTicket) {
         chatView.style.display = 'none';
         ticketView.style.display = 'block';
-        if (toggleBtn) toggleBtn.textContent = 'Ask AI Chat';
+        if (toggleBtn) toggleBtn.textContent = 'Customer Support Chat';
       } else {
         ticketView.style.display = 'none';
         chatView.style.display = 'flex';
@@ -1443,12 +1412,12 @@ export function renderAppShell(
         .replace(/>/g, '&gt;');
 
       safe = safe.replace(/^### (.*$)/gim, '<strong style="display:block; margin: 0.5rem 0 0.25rem 0; font-size: 0.95rem; color: #1e293b;">$1</strong>');
-      safe = safe.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+      safe = safe.replace(/\\*\\*(.*?)\\*\\*/g, '<strong>$1</strong>');
       var bt = String.fromCharCode(96);
       safe = safe.replace(new RegExp(bt + '([^' + bt + ']+)' + bt, 'g'), '<code style="background: rgba(0,0,0,0.06); padding: 1px 5px; border-radius: 4px; font-family: monospace; font-size: 0.85em;">$1</code>');
-      safe = safe.replace(/^\s*-\s+(.*$)/gim, '<div style="margin-left: 0.8rem; display: flex; align-items: flex-start; gap: 0.35rem;"><span style="color: #047857;">•</span> <span>$1</span></div>');
-      safe = safe.replace(/\n\n+/g, '<div style="height: 0.5rem;"></div>');
-      safe = safe.replace(/\n/g, '<br/>');
+      safe = safe.replace(/^\\s*-\\s+(.*$)/gim, '<div style="margin-left: 0.8rem; display: flex; align-items: flex-start; gap: 0.35rem;"><span style="color: #047857;">•</span> <span>$1</span></div>');
+      safe = safe.replace(/\\n\\n+/g, '<div style="height: 0.5rem;"></div>');
+      safe = safe.replace(/\\n/g, '<br/>');
       return safe;
     }
 
@@ -1481,11 +1450,11 @@ export function renderAppShell(
       if (needsSupport) {
         supportPrompt = '<div style="margin-top: 0.6rem; padding: 0.5rem; background: #FEF3C7; border: 1px solid #FDE68A; border-radius: 6px; font-size: 0.78rem; color: #92400E; display: flex; justify-content: space-between; align-items: center;">' +
           '<span>Need dedicated human assistance?</span>' +
-          '<button type="button" class="mx-btn mx-btn-sm mx-btn-primary" onclick="toggleAskAiModalView(\'ticket\')" style="font-size: 0.75rem; padding: 0.2rem 0.5rem;">Open Ticket</button>' +
+          '<button type="button" class="mx-btn mx-btn-sm mx-btn-primary" onclick="toggleAskAiModalView(\\'ticket\\')" style="font-size: 0.75rem; padding: 0.2rem 0.5rem;">Open Ticket</button>' +
         '</div>';
       }
 
-      wrap.innerHTML = '<div style="width: 28px; height: 28px; border-radius: 50%; background: #047857; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 700; flex-shrink: 0;">AI</div>' +
+      wrap.innerHTML = '<div style="width: 28px; height: 28px; border-radius: 50%; background: #047857; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 700; flex-shrink: 0;">CS</div>' +
         '<div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 2px 12px 12px 12px; padding: 0.75rem 0.95rem; font-size: 0.865rem; color: #334155; line-height: 1.5; max-width: 88%; word-break: break-word;">' +
           renderAiMarkdown(answer) +
           linksHtml +
@@ -1514,7 +1483,7 @@ export function renderAppShell(
       const typingEl = document.createElement('div');
       typingEl.id = 'askAiTypingIndicator';
       typingEl.style.cssText = 'display: flex; gap: 0.65rem; align-items: center; color: #64748b; font-size: 0.8rem; font-style: italic;';
-      typingEl.innerHTML = '<div style="width: 28px; height: 28px; border-radius: 50%; background: rgba(4, 120, 87, 0.2); color: #047857; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 700;">AI</div><span>Ask AI is thinking...</span>';
+      typingEl.innerHTML = '<div style="width: 28px; height: 28px; border-radius: 50%; background: rgba(4, 120, 87, 0.2); color: #047857; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 700;">CS</div><span>Connecting you to Customer Care...</span>';
       if (chatContainer) {
         chatContainer.appendChild(typingEl);
         chatContainer.scrollTop = chatContainer.scrollHeight;
@@ -1575,7 +1544,7 @@ export function renderAppShell(
       if (e) e.preventDefault();
       const alertEl = document.getElementById('needHelpStatusMsg') || document.getElementById('helpTicketAlert');
       const submitBtn = document.getElementById('btnSubmitNeedHelp') || document.getElementById('helpTicketSubmitBtn');
-      const category = (document.getElementById('nhCategory') || document.getElementById('helpTicketCategory') || {}).value || 'GENERAL_INQUIRY';
+      const category = (document.getElementById('nhCategory') || document.getElementById('helpTicketCategory') || {}).value || 'GENERAL_QUESTIONS';
       const subject = (document.getElementById('nhSubject') || document.getElementById('helpTicketSubject') || {}).value || '';
       const priority = (document.getElementById('nhPriority') || document.getElementById('helpTicketPriority') || {}).value || 'NORMAL';
       const message = (document.getElementById('nhDescription') || document.getElementById('nhMessage') || document.getElementById('helpTicketMessage') || {}).value || '';
@@ -1645,7 +1614,7 @@ export function renderAppShell(
       } finally {
         if (submitBtn) {
           submitBtn.disabled = false;
-          submitBtn.textContent = 'Submit Complaint';
+          submitBtn.textContent = 'Submit Ticket';
         }
       }
     }
@@ -1694,8 +1663,6 @@ export function renderAppShell(
     }
 
     // Export essential handlers to window
-    window.toggleSidebar = toggleSidebar;
-    window.closeSidebar = closeSidebar;
     window.toggleAppTheme = toggleAppTheme;
     window.applyAppTheme = applyAppTheme;
     window.toggleLangDropdown = toggleLangDropdown;
@@ -1736,6 +1703,69 @@ export function renderAppShell(
     } catch (e) {}
   </script>
   ${getMadoxI18nScript()}
+  <script>
+    (function initSidebarController() {
+      function getSidebarElements() {
+        return {
+          sidebar: document.getElementById('mxSidebar'),
+          backdrop: document.getElementById('mxSidebarBackdrop')
+        };
+      }
+      function syncSidebarState(isOpen) {
+        const toggleBtn = document.querySelector('.mx-mobile-toggle');
+        if (toggleBtn) toggleBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        if (document.body && document.body.classList) {
+          if (isOpen) document.body.classList.add('mx-sidebar-open');
+          else document.body.classList.remove('mx-sidebar-open');
+        }
+      }
+      function openSidebar() {
+        const els = getSidebarElements();
+        if (!els.sidebar) return;
+        els.sidebar.classList.add('open');
+        if (els.backdrop) els.backdrop.classList.add('open');
+        syncSidebarState(true);
+      }
+      function closeSidebar() {
+        const els = getSidebarElements();
+        if (els.sidebar) els.sidebar.classList.remove('open');
+        if (els.backdrop) els.backdrop.classList.remove('open');
+        syncSidebarState(false);
+      }
+      function toggleSidebar() {
+        const els = getSidebarElements();
+        if (!els.sidebar) return;
+        const willOpen = !els.sidebar.classList.contains('open');
+        els.sidebar.classList.toggle('open', willOpen);
+        if (els.backdrop) els.backdrop.classList.toggle('open', willOpen);
+        syncSidebarState(willOpen);
+      }
+
+      window.toggleSidebar = toggleSidebar;
+      window.openSidebar = openSidebar;
+      window.closeSidebar = closeSidebar;
+
+      document.addEventListener('click', function(e) {
+        const target = e && e.target;
+        if (!target || typeof target.closest !== 'function') return;
+        if (target.closest('.mx-mobile-toggle')) {
+          toggleSidebar();
+          return;
+        }
+        if (target.closest('.mx-sidebar-close-btn') || target.closest('#mxSidebarBackdrop')) {
+          closeSidebar();
+          return;
+        }
+        if (target.closest('#mxSidebar .mx-nav-item')) {
+          closeSidebar();
+        }
+      });
+
+      document.addEventListener('keydown', function(e) {
+        if (e && e.key === 'Escape') closeSidebar();
+      });
+    })();
+  </script>
 </body>
 </html>`;
 }

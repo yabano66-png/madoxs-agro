@@ -10,8 +10,8 @@ import { renderBuyerDashboard, renderPersonalDashboard } from '../src/ui/views/b
 import { renderOrganizationDashboard } from '../src/ui/views/org-project-views.ts';
 
 describe('Personal Account and Organization Dashboard UI & Navigation Verification', () => {
-  it('Personal Account Navigation Items: contains 6 items including Commodity Marketplace and excludes My Inputs', () => {
-    assert.strictEqual(PERSONAL_NAVIGATION_ITEMS.length, 6, 'Personal sidebar must have 6 items');
+  it('Personal Account Navigation Items: contains 7 items including Commodity Marketplace and Customer Support and excludes My Inputs', () => {
+    assert.strictEqual(PERSONAL_NAVIGATION_ITEMS.length, 7, 'Personal sidebar must have 7 items');
     
     const labels = PERSONAL_NAVIGATION_ITEMS.map(i => i.label);
     assert.deepStrictEqual(labels, [
@@ -20,7 +20,8 @@ describe('Personal Account and Organization Dashboard UI & Navigation Verificati
       'Orders',
       'Transaction History',
       'Wallet',
-      'Capital and Grant'
+      'Capital and Grant',
+      'Customer Support'
     ]);
 
     // Verify "My Input" is NOT in personal navigation
@@ -28,8 +29,8 @@ describe('Personal Account and Organization Dashboard UI & Navigation Verificati
     assert.strictEqual(hasMyInputs, false, 'Personal Account sidebar must never include My Inputs');
   });
 
-  it('Organization Navigation Items: matches Vendor Dashboard features including My Inputs and Farmers', () => {
-    assert.strictEqual(ORGANIZATION_NAVIGATION_ITEMS.length, 9, 'Organization sidebar must have 9 items');
+  it('Organization Navigation Items: matches Vendor Dashboard features including My Inputs, Farmers, and Customer Support', () => {
+    assert.strictEqual(ORGANIZATION_NAVIGATION_ITEMS.length, 10, 'Organization sidebar must have 10 items');
 
     const ids = ORGANIZATION_NAVIGATION_ITEMS.map(i => i.id);
     assert.ok(ids.includes('marketplace'), 'Must have Commodity Marketplace');
@@ -41,6 +42,7 @@ describe('Personal Account and Organization Dashboard UI & Navigation Verificati
     assert.ok(ids.includes('wallet'), 'Must have Wallet');
     assert.ok(ids.includes('org_farmers'), 'Must have Farmers');
     assert.ok(ids.includes('financing'), 'Must have Capital & Grants');
+    assert.ok(ids.includes('chat'), 'Must have Customer Support');
   });
 
   it('renderAppShell for Personal Account renders the allowed items on the sidebar including Commodity Marketplace', () => {

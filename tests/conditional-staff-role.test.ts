@@ -22,8 +22,9 @@ describe('Madoxs Agro / MATIP — Conditional Staff Role Sidebar & Role-Specific
   // REQUIREMENT 1 & 2: PRESERVE PERSONAL ACCOUNT UI & CONDITIONAL SIDEBAR
   // =========================================================================
 
-  it('Ordinary customer never sees Staff Role in sidebar (6 items including Marketplace)', () => {
-    assert.strictEqual(PERSONAL_NAVIGATION_ITEMS.length, 6, 'Base personal navigation must have 6 items');
+  it('Ordinary customer never sees Staff Role in sidebar (7 items including Marketplace and Customer Support)', () => {
+    assert.strictEqual(PERSONAL_NAVIGATION_ITEMS.length, 7, 'Base personal navigation must have 7 items');
+    assert.ok(PERSONAL_NAVIGATION_ITEMS.some(i => i.label === 'Customer Support' && i.url === '/chat'), 'Personal navigation must include Customer Support');
 
     const customerUser = {
       userId: 'usr_cust_01',

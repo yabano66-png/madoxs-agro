@@ -25,7 +25,11 @@ export const SUPPORTED_LANGUAGES: SupportedLanguage[] = [
 ];
 
 export const TRANSLATION_DICTIONARY: Record<LanguageCode, Record<string, string>> = {
-  en: {},
+  en: {
+    "Customer Support": "Customer Support",
+    "Customer Support Chat": "Customer Support Chat",
+    "Chat with Customer Care": "Chat with Customer Care"
+  },
   ha: {
     // Top headers & Onboarding
     "Choose your language": "Zabi yarenka",
@@ -201,7 +205,10 @@ export const TRANSLATION_DICTIONARY: Record<LanguageCode, Record<string, string>
     "Pending": "Ana Jira",
     "Approved": "An Amince",
     "Completed": "An Kammala",
-    "Rejected": "An Ki Amincewa"
+    "Rejected": "An Ki Amincewa",
+    "Customer Support": "Taimakon Abokin Ciniki",
+    "Customer Support Chat": "Tattaunawa da Taimakon Abokin Ciniki",
+    "Chat with Customer Care": "Yi hira da Ma'aikatan Kula da Abokin Ciniki"
   },
   yo: {
     // Top headers & Onboarding
@@ -378,7 +385,10 @@ export const TRANSLATION_DICTIONARY: Record<LanguageCode, Record<string, string>
     "Pending": "Ni Idaduro",
     "Approved": "Ti Fọwọsi",
     "Completed": "Ti Pari",
-    "Rejected": "Ti Kọ silẹ"
+    "Rejected": "Ti Kọ silẹ",
+    "Customer Support": "Atilẹyin Oníbara",
+    "Customer Support Chat": "Ìjíròrò Atilẹyin Oníbara",
+    "Chat with Customer Care": "Bá Ẹ̀ka Ìtọ́jú Oníbara Sọ̀rọ̀"
   },
   ig: {
     // Top headers & Onboarding
@@ -555,7 +565,10 @@ export const TRANSLATION_DICTIONARY: Record<LanguageCode, Record<string, string>
     "Pending": "Na-echere",
     "Approved": "A Kwadoro",
     "Completed": "Emechara",
-    "Rejected": "A Jụrụ"
+    "Rejected": "A Jụrụ",
+    "Customer Support": "Nkwado Ndị Ahịa",
+    "Customer Support Chat": "Mkparịta ụka nkwado ndị ahịa",
+    "Chat with Customer Care": "Kparịta ụka na ndị na-elekọta ndị ahịa"
   }
 };
 
