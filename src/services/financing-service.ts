@@ -401,6 +401,22 @@ export class FinancingService {
       currency: 'NGN'
     });
 
+    // Cap credit capacity by the configured per-hectare input credit ceiling for the participant's project.
+    const maxInputCreditPerHectare = this.repository.getEffectiveConfigNumber(
+      'project.max_input_credit_per_hectare_ngn',
+      {
+        organizationId: (participant as any).organizationId,
+        projectId: (participant as any).projectId
+      },
+      450000
+    );
+    const configuredHectareCeiling = totalHectares > 0
+      ? AutomaticCalculationEngine.round2(maxInputCreditPerHectare * totalHectares)
+      : undefined;
+    const cappedCreditCapacityCeiling = configuredHectareCeiling !== undefined
+      ? Math.min(friDerivation.creditCapacityCeiling, configuredHectareCeiling)
+      : friDerivation.creditCapacityCeiling;
+
     // 4. Construct Factor Breakdown
     const factors: ReadinessFactor[] = [
       {
@@ -482,7 +498,7 @@ export class FinancingService {
       overallReadinessScore,
       dataSufficiency,
       riskRating: isInsufficient ? 'UNRATED' : friDerivation.riskCategory,
-      creditCapacityCeilingEstimate: isInsufficient ? 0 : friDerivation.creditCapacityCeiling,
+      creditCapacityCeilingEstimate: isInsufficient ? 0 : cappedCreditCapacityCeiling,
       factors,
       recommendations,
       disclaimer:

@@ -10,6 +10,7 @@ import { MatipRepository } from '../src/database/in-memory-store.ts';
 import { BackupDisasterRecoveryService } from '../src/services/backup-disaster-recovery-service.ts';
 import { BackgroundJobsWorkflowService } from '../src/services/background-jobs-workflow-service.ts';
 import { AuthorizationService } from '../src/services/authorization-service.ts';
+import { ComplianceApprovalService } from '../src/services/compliance-approval-service.ts';
 import { NotificationCommunicationService } from '../src/services/notification-communication-service.ts';
 import { createServer } from '../src/api/routes.ts';
 import type { AuthorizationContext } from '../src/types/authorization.ts';
@@ -219,6 +220,58 @@ test('Module 41.4: Controlled Production Disaster Recovery with Safety Snapshot,
   const originalDocD1Blob = repo.getDocumentBlob(originalDocD1StorageKey);
   assert.ok(originalDocD1Blob && originalDocD1Blob.length > 0);
 
+  // Dual-control: an independently approved ApprovalRequest bound to this backup is mandatory.
+  const complianceService = new ComplianceApprovalService(repo, new AuthorizationService(repo));
+  const recoveryApproval = complianceService.createApprovalRequest(
+    {
+      requestType: 'OTHER',
+      title: `Production disaster recovery from ${goldenBackup.backupCode}`,
+      description: 'Independent approval required before executing production restore',
+      linkedEntityTable: 'BackupRecord',
+      linkedEntityId: goldenBackup.backupId,
+      organizationId: 'org_madox_hq'
+    },
+    adminContext
+  );
+  const independentApproverContext: AuthorizationContext = {
+    userId: 'usr_superadmin_002',
+    partyId: 'pty_superadmin_002',
+    roles: ['MADOX_ADMIN'],
+    organizationId: 'org_madox_hq'
+  };
+  repo.saveUser({
+    userId: 'usr_superadmin_002',
+    partyId: 'pty_superadmin_002',
+    email: 'independent.approver@madox.org',
+    phoneNumber: '+2348000000099',
+    roles: ['MADOX_ADMIN'],
+    status: 'ACTIVE',
+    isEmailVerified: true,
+    isPhoneVerified: true,
+    accountStatus: 'ACTIVE',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  } as any);
+
+  // Self-approval by the requester must be rejected by the approval workflow.
+  assert.throws(
+    () =>
+      complianceService.processApprovalDecision(
+        recoveryApproval.requestId,
+        { decision: 'APPROVE', notes: 'Self-approval attempt' },
+        adminContext
+      ),
+    /Self-approval violation/
+  );
+
+  const approvedRecovery = complianceService.processApprovalDecision(
+    recoveryApproval.requestId,
+    { decision: 'APPROVE', notes: 'Independent dual-control approval granted' },
+    independentApproverContext
+  );
+  assert.equal(approvedRecovery.status, 'APPROVED');
+  assert.equal(approvedRecovery.decidedByPartyId, independentApproverContext.partyId);
+
   // 1. Verify RBAC blocks non-admin roles from executing production recovery
   assert.throws(
     () =>
@@ -234,19 +287,35 @@ test('Module 41.4: Controlled Production Disaster Recovery with Safety Snapshot,
     /AUTHORIZATION_DENIED/
   );
 
-  // 2. Verify wrong confirmation phrase is rejected
+  // 1b. Recovery without an approved dual-control request is rejected even for an admin
   assert.throws(
     () =>
       backupService.executeControlledProductionRecovery(
         {
           backupId: goldenBackup.backupId,
           incidentCategory: 'ACCIDENTAL_DELETION_OR_CORRUPTION',
+          incidentSummary: 'Missing approval dual-control attempt',
+          confirmationPhrase: `RESTORE-CONFIRMED:${goldenBackup.backupCode}`
+        },
+        adminContext
+      ),
+    /SAFETY_LOCK_REJECTED: Production recovery requires an independently approved approvalRequestId/
+  );
+
+  // 2. Verify wrong confirmation phrase is rejected
+  assert.throws(
+    () =>
+      backupService.executeControlledProductionRecovery(
+        {
+          backupId: goldenBackup.backupId,
+          approvalRequestId: recoveryApproval.requestId,
+          incidentCategory: 'ACCIDENTAL_DELETION_OR_CORRUPTION',
           incidentSummary: 'Accidental deletion of order and document records',
           confirmationPhrase: 'WRONG-CONFIRMATION-PHRASE'
         },
         adminContext
       ),
-    /SAFETY_LOCK_REJECTED/
+    /SAFETY_LOCK_REJECTED: Production recovery requires exact confirmation phrase/
   );
 
   // 3. Simulate catastrophic accidental deletion of orders, payments, and document binary blobs in production
@@ -256,10 +325,11 @@ test('Module 41.4: Controlled Production Disaster Recovery with Safety Snapshot,
   assert.equal(repo.orders.size, 0);
   assert.equal(repo.getDocumentBlob(originalDocD1StorageKey), undefined);
 
-  // 4. Execute controlled production recovery using the verified golden backup
+  // 4. Execute controlled production recovery using the verified golden backup and independent approval
   const recoveryRecord = backupService.executeControlledProductionRecovery(
     {
       backupId: goldenBackup.backupId,
+      approvalRequestId: recoveryApproval.requestId,
       incidentCategory: 'ACCIDENTAL_DELETION_OR_CORRUPTION',
       incidentSummary: 'Restoring accidentally deleted orders and compliance document blobs',
       confirmationPhrase: `RESTORE-CONFIRMED:${goldenBackup.backupCode}`
@@ -268,6 +338,8 @@ test('Module 41.4: Controlled Production Disaster Recovery with Safety Snapshot,
   );
 
   assert.equal(recoveryRecord.status, 'COMPLETED');
+  assert.equal(recoveryRecord.approvalRequestId, recoveryApproval.requestId);
+  assert.equal(recoveryRecord.approvedByUserId, independentApproverContext.userId);
   assert.ok(
     recoveryRecord.preRestoreSafetyBackupId.startsWith('bkp_'),
     'A pre-restore safety snapshot must be automatically created before overwriting state'

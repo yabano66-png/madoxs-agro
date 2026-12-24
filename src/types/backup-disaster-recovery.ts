@@ -197,6 +197,7 @@ export interface ProductionRecoveryExecutionRecord {
   incidentSummary: string;
   initiatedByUserId: string;
   approvedByUserId: string;
+  approvalRequestId?: string;
   confirmationPhraseVerified: boolean;
   preRestoreSafetyBackupId: string;
   status: 'COMPLETED' | 'ABORTED_VALIDATION_FAILURE' | 'ROLLED_BACK';

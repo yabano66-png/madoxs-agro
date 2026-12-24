@@ -643,6 +643,9 @@ export class SystemConfigurationService {
       );
     }
 
+    // SECURITY: Enforce requiresApprovalOnChange with independent dual control.
+    this.assertConfigurationChangeApproved(authContext, def, input, configId, existing);
+
     const now = new Date().toISOString();
     const effectiveFrom = input.effectiveFrom || now;
     const nextVersion = existing ? existing.version + 1 : 1;
@@ -761,10 +764,61 @@ export class SystemConfigurationService {
           `CONCURRENCY_CONFLICT at index ${i} (${item.key}): current version is v${existing.version}, expected v${item.expectedVersion}.`
         );
       }
+      this.assertConfigurationChangeApproved(authContext, def, item, configId, existing);
     }
 
     // Phase 2: All items passed validation & authorization -> apply updates
     return inputs.map(item => this.upsertConfigurationValue(authContext, item));
+  }
+
+  /**
+   * A value change to a setting with requiresApprovalOnChange=true is never applied
+   * without an APPROVED ApprovalRequest bound to this exact scoped configuration
+   * value, approved by someone other than the requester and applied by the requester.
+   */
+  private assertConfigurationChangeApproved(
+    authContext: AuthorizationContext,
+    def: ConfigurationSettingDefinition,
+    input: UpsertConfigurationInput,
+    configId: string,
+    existing: ConfigurationScopedValue | undefined
+  ): void {
+    if (!def.requiresApprovalOnChange) return;
+    const unchanged = !!existing && JSON.stringify(existing.value) === JSON.stringify(input.value);
+    if (unchanged) return;
+
+    const approvalRequestId = input.approvalRequestId?.trim();
+    if (!approvalRequestId) {
+      throw new Error(
+        `APPROVAL_REQUIRED: Configuration '${def.key}' (${input.scope}) requires independent approval before it can be applied. Submit an ApprovalRequest with linkedEntityTable 'ConfigScopedValue' and linkedEntityId '${configId}', then retry with approvalRequestId.`
+      );
+    }
+    const approvalRequest = this.repo.getApprovalRequest(approvalRequestId);
+    if (!approvalRequest) {
+      throw new Error(`APPROVAL_REQUIRED: Approval request '${approvalRequestId}' was not found.`);
+    }
+    if (
+      approvalRequest.linkedEntityTable !== 'ConfigScopedValue' ||
+      approvalRequest.linkedEntityId !== configId
+    ) {
+      throw new Error(
+        `APPROVAL_REQUIRED: Approval request '${approvalRequestId}' is not bound to configuration '${def.key}' (${input.scope}).`
+      );
+    }
+    if (approvalRequest.status !== 'APPROVED' || !approvalRequest.decidedByPartyId) {
+      throw new Error(
+        `APPROVAL_REQUIRED: Approval request '${approvalRequestId}' must be APPROVED before the configuration change can be applied.`
+      );
+    }
+    if (approvalRequest.requestingPartyId === approvalRequest.decidedByPartyId) {
+      throw new Error('APPROVAL_REQUIRED: Self-approval detected on configuration change request; independent approval is required.');
+    }
+    if (approvalRequest.decidedByPartyId === authContext.partyId) {
+      throw new Error('APPROVAL_REQUIRED: The approver of a configuration change cannot also apply it.');
+    }
+    if (approvalRequest.requestingPartyId !== authContext.partyId) {
+      throw new Error('APPROVAL_REQUIRED: Only the requester of the configuration change may apply it.');
+    }
   }
 
   public getVersionHistory(
@@ -799,6 +853,7 @@ export class SystemConfigurationService {
     params: {
       versionId: string;
       changeReason: string;
+      approvalRequestId?: string;
     }
   ): {
     scopedValue: ConfigurationScopedValue;
@@ -823,7 +878,8 @@ export class SystemConfigurationService {
       projectId: targetVersion.projectId,
       operationalContextId: targetVersion.operationalContextId,
       value: structuredClone(targetVersion.newValue),
-      changeReason: rollbackReason
+      changeReason: rollbackReason,
+      approvalRequestId: params.approvalRequestId
     });
 
     // Annotate the newly created version record with rollback metadata

@@ -183,4 +183,6 @@ export interface UpsertConfigurationInput {
   effectiveFrom?: string;
   effectiveTo?: string;
   expectedVersion?: number;
+  /** Required when the setting definition has requiresApprovalOnChange=true (independent dual control). */
+  approvalRequestId?: string;
 }

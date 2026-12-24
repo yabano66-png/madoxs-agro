@@ -796,7 +796,16 @@ describe('Module 36: Search, Discovery & Global Navigation', () => {
       },
       { allowPrivileged: true }
     );
-    authService.verifyOtp(reg.user.userId, '111111');
+    const issuedOtp = repo.getActiveOtpForUser(reg.user.userId);
+    assert.ok(issuedOtp, 'Registration must dispatch a real OTP');
+    if (issuedOtp.code !== '111111') {
+      assert.throws(
+        () => authService.verifyOtp(reg.user.userId, '111111'),
+        /Invalid verification code/,
+        'Legacy demo OTP 111111 must be rejected'
+      );
+    }
+    authService.verifyOtp(reg.user.userId, issuedOtp.code);
     const loginRes = authService.login('zainab.search36@madoxconsulting.com', 'Password123!');
     const token = loginRes.token;
     const authHeaders = { Authorization: `Bearer ${token}` };

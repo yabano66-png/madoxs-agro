@@ -120,7 +120,14 @@ export class OrderService {
 
     const buyerPartyId = input.buyerPartyId || context.user.partyId;
     const sellerPartyId = input.sellerPartyId || input.items[0]?.sellerPartyId || 'supplier_01';
-    const currency = input.currency || 'NGN';
+    const currency = input.currency || this.repository.getEffectiveConfigValue<string>(
+      'general.default_currency',
+      {
+        organizationId: input.organizationId || context.organization?.organizationId,
+        projectId: input.projectId || context.project?.projectId
+      },
+      'NGN'
+    );
     const orderId = `ord_${randomUUID().split('-')[0]}`;
     const orderNumber = `ORD-${new Date().getFullYear()}-${Math.floor(10000 + Math.random() * 90000)}`;
 
@@ -328,7 +335,11 @@ export class OrderService {
       source: 'MARKETPLACE',
       buyerPartyId: input.buyerPartyId || context.user.partyId,
       sellerPartyId: 'MULTI_VENDOR',
-      currency: input.currency || 'NGN',
+      currency: input.currency || this.repository.getEffectiveConfigValue<string>(
+        'general.default_currency',
+        { organizationId: input.organizationId, projectId: input.projectId },
+        'NGN'
+      ),
       subtotal: parentTotals.subtotal,
       deliveryFee: parentTotals.deliveryFee,
       platformFee: parentTotals.platformFee,
@@ -1272,6 +1283,14 @@ export class OrderService {
       totalGrossMerchandiseValueNgn: AutomaticCalculationEngine.round2(totalGmv),
       averageOrderCycleTimeHours,
       onTimeDeliveryRatePct: 98.2,
+      preferredWeightUnit: this.repository.getEffectiveConfigValue<string>(
+        'general.default_weight_unit',
+        {
+          organizationId: context.organization?.organizationId,
+          projectId: context.project?.projectId
+        },
+        'MT'
+      ),
       recentOrders: orders.slice(0, 10)
     };
   }

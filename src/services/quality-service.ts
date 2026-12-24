@@ -140,7 +140,8 @@ export class QualityControlService {
         organizationId: context.organization?.organizationId
       },
       'read',
-      'quality'
+      'quality',
+      { targetOrganizationId: context.organization?.organizationId || context.user.partyId }
     );
 
     const standard = this.repository.getQualityStandard(standardIdOrCode)
@@ -173,7 +174,8 @@ export class QualityControlService {
         organizationId: context.organization?.organizationId
       },
       'read',
-      'quality'
+      'quality',
+      { targetOrganizationId: context.organization?.organizationId || context.user.partyId }
     );
 
     return this.repository.getAllQualityStandards();
@@ -268,7 +270,8 @@ export class QualityControlService {
         organizationId: context.organization?.organizationId
       },
       'read',
-      'quality'
+      'quality',
+      { targetOrganizationId: context.organization?.organizationId || context.user.partyId }
     );
 
     const inspection = this.repository.getQualityInspection(inspectionId);
@@ -580,9 +583,29 @@ export class QualityControlService {
       throw new Error('Cannot complete inspection without recorded measurements.');
     }
 
-    // 1. Evaluate measurements deterministically via ACE
+    // 1. Evaluate measurements deterministically via ACE.
+    // For maize Grade A, apply the platform-configured maximum moisture threshold
+    // (agriculture.max_moisture_maize_grade_a_pct) without mutating stored standards.
+    const maizeMoistureThresholdPct = this.repository.getEffectiveConfigNumber(
+      'agriculture.max_moisture_maize_grade_a_pct',
+      {
+        organizationId: inspection.organizationId || context.organization?.organizationId,
+        projectId: inspection.projectId
+      },
+      13.5
+    );
+    const effectiveStandard = inspection.commodityCode === 'MAIZE'
+      ? {
+          ...standard,
+          gradeRules: standard.gradeRules.map(rule =>
+            rule.gradeCode === 'GRADE_1'
+              ? { ...rule, maxMoisturePct: maizeMoistureThresholdPct }
+              : rule
+          )
+        }
+      : standard;
     const evaluation = AutomaticCalculationEngine.evaluateQualityInspection(
-      standard,
+      effectiveStandard,
       inspection.measurements
     );
 
@@ -874,7 +897,8 @@ export class QualityControlService {
         organizationId: context.organization?.organizationId
       },
       'read',
-      'quality'
+      'quality',
+      { targetOrganizationId: context.organization?.organizationId || context.user.partyId }
     );
 
     const lot = this.repository.getCommodityLot(lotId);
@@ -930,7 +954,8 @@ export class QualityControlService {
         organizationId: context.organization?.organizationId
       },
       'read',
-      'quality'
+      'quality',
+      { targetOrganizationId: context.organization?.organizationId || context.user.partyId }
     );
 
     const allInspections = this.repository.getAllQualityInspections();
@@ -993,7 +1018,8 @@ export class QualityControlService {
         organizationId: context.organization?.organizationId
       },
       'read',
-      'quality'
+      'quality',
+      { targetOrganizationId: context.organization?.organizationId || context.user.partyId }
     );
 
     let inspections = this.repository.getAllQualityInspections();
@@ -1123,7 +1149,8 @@ export class QualityControlService {
         organizationId: context.organization?.organizationId
       },
       'read',
-      'quality'
+      'quality',
+      { targetOrganizationId: context.organization?.organizationId || context.user.partyId }
     );
 
     const insights: IntelligenceInsight[] = [];

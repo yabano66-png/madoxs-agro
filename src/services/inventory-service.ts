@@ -423,6 +423,8 @@ export class InventoryService {
     varianceKg: number;
     variancePct: number;
     requiresAdjustment: boolean;
+    shrinkageTolerancePct: number;
+    exceedsShrinkageTolerance: boolean;
     adjustmentSuggested?: {
       direction: 'INCREASE' | 'DECREASE';
       deltaKg: number;
@@ -447,6 +449,15 @@ export class InventoryService {
     );
 
     const requiresAdjustment = Math.abs(varianceKg) > 0.01;
+    const shrinkageTolerancePct = this.repository.getEffectiveConfigNumber(
+      'inventory.max_shrinkage_tolerance_pct',
+      {
+        organizationId: context.organization?.organizationId,
+        projectId: (context as any).project?.projectId
+      },
+      1.5
+    );
+    const exceedsShrinkageTolerance = Math.abs(variancePct) > shrinkageTolerancePct;
     let adjustmentSuggested: { direction: 'INCREASE' | 'DECREASE'; deltaKg: number } | undefined;
 
     if (requiresAdjustment) {
@@ -461,6 +472,8 @@ export class InventoryService {
       varianceKg,
       variancePct,
       requiresAdjustment,
+      shrinkageTolerancePct,
+      exceedsShrinkageTolerance,
       adjustmentSuggested
     };
   }
@@ -578,6 +591,14 @@ export class InventoryService {
       totalValuationNgn: valuation.totalValueNgn,
       activeLotCount: lotSet.size,
       activeWarehouseCount: whSet.size,
+      preferredWeightUnit: this.repository.getEffectiveConfigValue<string>(
+        'general.default_weight_unit',
+        {
+          organizationId: context.organization?.organizationId,
+          projectId: (context as any).project?.projectId
+        },
+        'MT'
+      ),
       agingSummary,
       positions,
       recentMovements,

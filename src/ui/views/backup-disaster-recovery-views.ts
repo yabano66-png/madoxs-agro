@@ -523,6 +523,10 @@ export function renderBackupDisasterRecoveryWorkspaceView(props: {
                   <label style="display:block;font-size:12px;font-weight:600;color:#991B1B;margin-bottom:4px;">Confirmation Phrase (RESTORE-CONFIRMED:&lt;backupCode&gt;)</label>
                   <input type="text" name="confirmationPhrase" placeholder="RESTORE-CONFIRMED:BKP-..." required style="width:100%;padding:8px 10px;border:1px solid #FCA5A5;border-radius:6px;font-size:13px;" />
                 </div>
+                <div>
+                  <label style="display:block;font-size:12px;font-weight:600;color:#991B1B;margin-bottom:4px;">Independent Approval Request ID (dual control)</label>
+                  <input type="text" name="approvalRequestId" placeholder="appr_..." required style="width:100%;padding:8px 10px;border:1px solid #FCA5A5;border-radius:6px;font-size:13px;" />
+                </div>
                 <div style="grid-column:1 / -1;">
                   <button type="submit" style="padding:10px 18px;background:#991B1B;color:#FFF;border:none;border-radius:6px;font-weight:700;font-size:13px;cursor:pointer;">
                     Execute Authorized Production Recovery (With Pre-Restore Safety Snapshot)

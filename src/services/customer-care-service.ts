@@ -122,10 +122,15 @@ export class CustomerCareService {
     }
   }
 
-  public getSlaTargetHours(priority: TicketPriority): number {
+  public getSlaTargetHours(priority: TicketPriority, context?: { organizationId?: string; projectId?: string }): number {
     switch (priority) {
       case 'URGENT':
-        return 4;
+        // Consumes platform setting general.support_sla_critical_hours (default 4h).
+        return this.repo.getEffectiveConfigNumber(
+          'general.support_sla_critical_hours',
+          { organizationId: context?.organizationId, projectId: context?.projectId },
+          4
+        );
       case 'HIGH':
         return 12;
       case 'NORMAL':
@@ -192,7 +197,10 @@ export class CustomerCareService {
     const ticketNumber = this.generateTicketNumber();
     const priority = input.priority || 'NORMAL';
     const team = this.determineDefaultTeam(input.category);
-    const slaHours = this.getSlaTargetHours(priority);
+    const slaHours = this.getSlaTargetHours(priority, {
+      organizationId: ctx.organizationId,
+      projectId: ctx.projectId
+    });
     const slaDueAt = new Date(Date.now() + slaHours * 3600 * 1000).toISOString();
 
     // Look up requester user profile if available

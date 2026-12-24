@@ -1110,6 +1110,13 @@ export class WarehouseService {
 
     const adjustmentId = `adj_${randomUUID().split('-')[0]}`;
     const workflowInstanceId = `wf_adj_${randomUUID().split('-')[0]}`;
+    const dualControlThresholdMt = this.repository.getEffectiveConfigNumber(
+      'workflow.stock_adjustment_dual_control_mt',
+      { organizationId: context.organization?.organizationId },
+      5
+    );
+    const adjustmentMt = Math.abs(input.quantityDeltaKg) / 1000;
+    const requiresDualControl = adjustmentMt > dualControlThresholdMt;
 
     const adjustment: StockAdjustment = {
       adjustmentId,
@@ -1123,6 +1130,7 @@ export class WarehouseService {
       status: 'PENDING_APPROVAL',
       cycleCountId: input.cycleCountId,
       workflowInstanceId,
+      requiresDualControl,
       requestedByUserId: context.user.userId,
       createdAt: new Date().toISOString()
     };
@@ -1135,7 +1143,7 @@ export class WarehouseService {
       workflowCode: 'STOCK_ADJUSTMENT_APPROVAL',
       entityTable: 'stock_adjustments',
       entityId: adjustmentId,
-      currentStep: 'MANAGER_APPROVAL',
+      currentStep: requiresDualControl ? 'DUAL_CONTROL_MADOX_ADMIN_APPROVAL' : 'MANAGER_APPROVAL',
       status: 'IN_PROGRESS',
       initiatorUserId: context.user.userId,
       history: [{
@@ -1166,6 +1174,11 @@ export class WarehouseService {
     const adjustment = this.repository.getStockAdjustment(adjustmentId);
     if (!adjustment) throw new Error(`Stock adjustment ${adjustmentId} not found.`);
     if (adjustment.status !== 'PENDING_APPROVAL') throw new Error(`Adjustment is not pending approval (status: ${adjustment.status}).`);
+    if (adjustment.requiresDualControl && !context.roles.includes('MADOX_ADMIN')) {
+      throw new Error(
+        'Dual-control approval required: stock adjustments above workflow.stock_adjustment_dual_control_mt require MADOX_ADMIN authorization.'
+      );
+    }
 
     const pos = this.repository.getInventoryPosition(adjustment.warehouseId, adjustment.lotId);
     const newOnHand = AutomaticCalculationEngine.round2(pos.onHandKg + adjustment.quantityDeltaKg);

@@ -1166,8 +1166,9 @@ export class AuthorizationService {
         if (!context.organizationId) {
           fallbackReason = `User has no organization context for ORGANIZATION scoped permission`;
         } else if (!targetContext?.targetOrganizationId) {
-          allowedByScope = 'ORGANIZATION';
-          break;
+          // SECURITY: ORGANIZATION scope must be positively evaluated against a concrete target;
+          // omitting the target must not silently grant access.
+          fallbackReason = `ORGANIZATION scope requires targetOrganizationId for evaluation`;
         } else if (context.organizationId === targetContext.targetOrganizationId) {
           allowedByScope = 'ORGANIZATION';
           break;
@@ -1188,8 +1189,16 @@ export class AuthorizationService {
       }
 
       if (allowedScope === 'ASSIGNED') {
-        allowedByScope = 'ASSIGNED';
-        break;
+        // SECURITY: ASSIGNED scope only grants access when the target explicitly lists this user.
+        const assignedIds = targetContext?.targetAssignedIds || [];
+        if (!targetContext || !Array.isArray(assignedIds) || assignedIds.length === 0) {
+          fallbackReason = `ASSIGNED scope requires targetAssignedIds for evaluation`;
+        } else if (assignedIds.includes(context.userId) || assignedIds.includes(context.partyId)) {
+          allowedByScope = 'ASSIGNED';
+          break;
+        } else {
+          fallbackReason = `ASSIGNED scope violation: target is not assigned to the user`;
+        }
       }
     }
 

@@ -1677,11 +1677,18 @@ export class AuditSecurityMonitoringService {
     });
 
     const format = request.format === 'CSV' ? 'CSV' : 'JSON';
+    // Config-driven export row cap (System Configuration: reporting.max_export_rows_limit).
+    const configuredExportLimit = this.repo.getEffectiveConfigNumber(
+      'reporting.max_export_rows_limit',
+      { organizationId: ctx.organizationId },
+      10000
+    );
+    const exportRowLimit = Math.max(100, Math.min(100000, Math.floor(configuredExportLimit)));
     const queryResult = this.queryAuditEvents(
       {
         ...(request.filters || {}),
         page: 1,
-        pageSize: 100
+        pageSize: exportRowLimit
       },
       ctx
     );

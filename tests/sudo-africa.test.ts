@@ -40,6 +40,7 @@ describe('MATIP Module 28 — Sudo Africa Payment Integration', { concurrency: 1
   let testOrder: Order;
   let testOrderId: string;
   let createdPaymentIntent: PaymentIntent;
+  const SUDO_TEST_WEBHOOK_SECRET = 'sudo_test_webhook_secret_2026';
 
   function makeRequest(
     method: string,
@@ -90,7 +91,13 @@ describe('MATIP Module 28 — Sudo Africa Payment Integration', { concurrency: 1
     authzService = new AuthorizationService(repo);
     orderService = new OrderService(repo);
     providerRegistry = PaymentProviderRegistry.getInstance();
-    sudoAdapter = providerRegistry.getAdapter('SUDO_AFRICA') as SudoAfricaPaymentAdapter;
+    sudoAdapter = new SudoAfricaPaymentAdapter({
+      apiKey: 'sudo_sbx_sec_madox_test_key_2026',
+      environment: 'sandbox',
+      webhookSecret: SUDO_TEST_WEBHOOK_SECRET,
+      useLiveNetwork: false
+    });
+    providerRegistry.registerAdapter(sudoAdapter);
     paymentService = new PaymentService(repo, providerRegistry);
 
     const now = new Date().toISOString();
@@ -287,7 +294,7 @@ describe('MATIP Module 28 — Sudo Africa Payment Integration', { concurrency: 1
   // 1. ADAPTER ARCHITECTURE & CAPABILITY MATRIX
   // ============================================================
 
-  test('1. Sudo Adapter: Initializes with sandbox defaults and verified credentials', () => {
+  test('1. Sudo Adapter: Initializes with sandbox defaults and fails closed without a configured webhook secret', () => {
     const adapter = new SudoAfricaPaymentAdapter();
     assert.strictEqual(adapter.providerName, 'SUDO_AFRICA');
     assert.strictEqual(adapter.getEnvironment(), 'sandbox');
@@ -295,9 +302,30 @@ describe('MATIP Module 28 — Sudo Africa Payment Integration', { concurrency: 1
     assert.strictEqual(adapter.getVaultId(), 'we0dsa28s');
 
     const config = adapter.getConfig();
-    assert.strictEqual(config.hasApiKey, true);
-    assert.strictEqual(config.hasWebhookSecret, true);
+    assert.strictEqual(config.hasApiKey, false, 'No hardcoded default API key may ship');
+    assert.strictEqual(config.hasWebhookSecret, false, 'No hardcoded default webhook secret may ship');
     assert.strictEqual((config as any).apiKey, undefined, 'API key must not be exposed in public config');
+    assert.strictEqual((config as any).webhookSecret, undefined, 'Webhook secret must not be exposed in public config');
+
+    // Signature generation and verification fail closed when no secret is configured.
+    assert.throws(() => adapter.generateWebhookSignature('{"event":"test"}'), /not configured/);
+    assert.strictEqual(adapter.verifyWebhookSignature('{"event":"test"}', 'deadbeef'), false);
+
+    // Credential-dependent methods fail closed without explicit configuration.
+    assert.throws(
+      () => (adapter as any).validateCredentials(),
+      /not configured/
+    );
+
+    // Explicit configuration enables verification without exposing the secret.
+    const configured = new SudoAfricaPaymentAdapter({
+      apiKey: 'explicit_test_api_key_2026',
+      webhookSecret: SUDO_TEST_WEBHOOK_SECRET
+    });
+    assert.strictEqual(configured.getConfig().hasApiKey, true);
+    assert.strictEqual(configured.getConfig().hasWebhookSecret, true);
+    assert.strictEqual((configured.getConfig() as any).apiKey, undefined);
+    assert.strictEqual((configured.getConfig() as any).webhookSecret, undefined);
   });
 
   test('2. Sudo Adapter: Correctly selects production base URL and Vault ID when environment is production', () => {
@@ -556,11 +584,12 @@ describe('MATIP Module 28 — Sudo Africa Payment Integration', { concurrency: 1
     assert.strictEqual(isValid, true);
   });
 
-  test('15. Webhook Security: Supports Bearer Token authorization header authentication', () => {
+  test('15. Webhook Security: Rejects raw shared secrets and Bearer tokens (HMAC-SHA256 only)', () => {
     const rawPayload = JSON.stringify({ event: 'transaction.created' });
-    const authHeader = 'Bearer sudo_whsec_madox_agri_2026_key';
-    const isValid = sudoAdapter.verifyWebhookSignature(rawPayload, authHeader);
-    assert.strictEqual(isValid, true);
+    const rawSecret = SUDO_TEST_WEBHOOK_SECRET;
+    assert.strictEqual(sudoAdapter.verifyWebhookSignature(rawPayload, rawSecret), false);
+    assert.strictEqual(sudoAdapter.verifyWebhookSignature(rawPayload, `Bearer ${rawSecret}`), false);
+    assert.strictEqual(sudoAdapter.verifyWebhookSignature(rawPayload, 'Bearer sudo_whsec_madox_agri_2026_key'), false);
   });
 
   test('16. Webhook Security: Rejects forged webhook payload with invalid signature', () => {
@@ -880,8 +909,16 @@ describe('MATIP Module 28 — Sudo Africa Payment Integration', { concurrency: 1
     assert.strictEqual(res.data.actionRequired?.actionType, 'DISPLAY_TRANSFER_INSTRUCTIONS');
   });
 
-  test('28. REST API: GET /api/v1/payments/health?provider=SUDO_AFRICA returns health over HTTP', async () => {
-    const res = await makeRequest('GET', '/api/v1/payments/health?provider=SUDO_AFRICA');
+  test('28. REST API: GET /api/v1/payments/health?provider=SUDO_AFRICA returns health over authenticated HTTP', async () => {
+    const unauthenticated = await makeRequest('GET', '/api/v1/payments/health?provider=SUDO_AFRICA');
+    assert.strictEqual(unauthenticated.status, 401);
+
+    const res = await makeRequest(
+      'GET',
+      '/api/v1/payments/health?provider=SUDO_AFRICA',
+      undefined,
+      { Cookie: 'matip_session=tok_admin_sudo' }
+    );
 
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.success, true);

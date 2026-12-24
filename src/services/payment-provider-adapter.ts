@@ -119,8 +119,14 @@ export class MadoxSandboxPaymentAdapter implements PaymentProviderAdapter {
     refundedAmount: number;
   }>();
 
-  constructor(secretKey: string = 'sandbox_whsec_madox_agri_2026_key') {
-    this.secretKey = secretKey;
+  constructor(secretKey?: string) {
+    // SECURITY: Never fall back to a hardcoded webhook signing secret. Secret must come from
+    // configuration or environment; verification fails closed when it is absent.
+    this.secretKey = secretKey || '';
+  }
+
+  private resolveWebhookSecret(explicitSecret?: string): string {
+    return explicitSecret || this.secretKey || process.env.MADOX_SANDBOX_WEBHOOK_SECRET || process.env.MADOX_PAYMENT_WEBHOOK_SECRET || '';
   }
 
   public async createIntent(params: ProviderCreateIntentParams): Promise<ProviderIntentResult> {
@@ -289,25 +295,26 @@ export class MadoxSandboxPaymentAdapter implements PaymentProviderAdapter {
 
   public verifyWebhookSignature(rawBody: string, signatureHeader: string, secret?: string): boolean {
     if (!signatureHeader) return false;
-    const activeSecret = secret || this.secretKey;
+    const activeSecret = this.resolveWebhookSecret(secret);
+    if (!activeSecret) return false;
+    const normalized = String(signatureHeader).replace(/^sha256=/, '').trim();
     const computedHmac = crypto
       .createHmac('sha256', activeSecret)
       .update(rawBody)
       .digest('hex');
 
     try {
-      return crypto.timingSafeEqual(
-        Buffer.from(signatureHeader, 'hex'),
-        Buffer.from(computedHmac, 'hex')
-      );
+      const provided = Buffer.from(normalized, 'hex');
+      const expected = Buffer.from(computedHmac, 'hex');
+      return provided.length === expected.length && crypto.timingSafeEqual(provided, expected);
     } catch {
-      // Fallback for non-hex formatted signatures or length mismatch
-      return signatureHeader === computedHmac;
+      return false;
     }
   }
 
   public generateWebhookSignature(rawBody: string, secret?: string): string {
-    const activeSecret = secret || this.secretKey;
+    const activeSecret = this.resolveWebhookSecret(secret);
+    if (!activeSecret) throw new Error('Sandbox webhook signing secret is not configured.');
     return crypto
       .createHmac('sha256', activeSecret)
       .update(rawBody)

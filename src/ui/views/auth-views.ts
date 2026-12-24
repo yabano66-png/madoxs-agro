@@ -1022,7 +1022,6 @@ export function renderRegisterPage(slides?: AuthSlideImage[]): string {
             sessionStorage.setItem('pending_uid', data.user.userId);
             sessionStorage.setItem('pending_dst', data.user.phoneNumber);
             sessionStorage.setItem('pending_account_type', accType);
-            if (data.devOtpCode) sessionStorage.setItem('pending_otp', data.devOtpCode);
             window.location.href = '/choose-language?userId=' + encodeURIComponent(data.user.userId) + '&accountType=' + encodeURIComponent(accType);
           } else {
             errBox.querySelector('div:last-child').innerText = data.error || 'Registration failed';
@@ -2416,21 +2415,6 @@ export function renderOtpPage(): string {
       </p>
     </div>
 
-    <!-- Demo / Sandbox Mode Indicator -->
-    <div style="background: var(--mx-brand-secondary, #E7F5EC); border: 1px solid rgba(21, 150, 106, 0.35); border-radius: var(--mx-radius-md); padding: 0.85rem 1rem; margin-bottom: 1.5rem; font-size: 0.85rem; color: var(--mx-brand-primary-dark, #123C32); text-align: left;">
-      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.35rem;">
-        <span style="font-weight: 700; display: inline-flex; align-items: center; gap: 0.35rem;">
-          ${renderIcon('info', { size: 16 })} Demo / Sandbox Mode
-        </span>
-        <button type="button" onclick="autoFillDemoOtp()" style="background: var(--mx-brand-primary, #15966A); color: #ffffff; border: none; padding: 3px 10px; border-radius: 4px; font-size: 0.75rem; font-weight: 700; cursor: pointer; transition: opacity 0.2s;" onmouseover="this.style.opacity='0.85'" onmouseout="this.style.opacity='1'">
-          Auto-fill 111111
-        </button>
-      </div>
-      <div style="font-size: 0.8125rem; color: #1e463a; line-height: 1.45;">
-        SMS gateway simulation is active. Enter master demo code <code style="background: rgba(0,0,0,0.06); padding: 2px 6px; border-radius: 4px; font-weight: 800; font-family: monospace;">111111</code> or click <strong>Auto-fill</strong> to activate immediately.
-      </div>
-    </div>
-
     <form id="otpForm" onsubmit="handleVerifyOtp(event)">
       ${renderOtpInputs('otp')}
 
@@ -2454,14 +2438,6 @@ export function renderOtpPage(): string {
     </div>
 
     <script>
-      function autoFillDemoOtp() {
-        const code = sessionStorage.getItem('pending_otp') || '111111';
-        for (let i = 0; i < 6; i++) {
-          const el = document.getElementById('otp_' + i);
-          if (el) el.value = code[i] || '1';
-        }
-      }
-
       function getOtpValue() {
         let code = '';
         for (let i = 0; i < 6; i++) {
@@ -2526,12 +2502,7 @@ export function renderOtpPage(): string {
         });
         const data = await res.json();
         if (data.success) {
-          if (data.devOtpCode) {
-            sessionStorage.setItem('pending_otp', data.devOtpCode);
-            alert('New verification code dispatched: ' + data.devOtpCode + ' (or use master demo code: 111111)');
-          } else {
-            alert('New verification code dispatched. Enter master code: 111111');
-          }
+          alert('A new verification code has been dispatched to your registered contact.');
         } else {
           alert('Error: ' + data.error);
         }

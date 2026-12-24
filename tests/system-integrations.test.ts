@@ -12,6 +12,8 @@ import { SystemIntegrationsService } from '../src/services/system-integrations-s
 import { SystemConfigurationService } from '../src/services/system-configuration-service.ts';
 import { NotificationCommunicationService } from '../src/services/notification-communication-service.ts';
 import { PaymentService } from '../src/services/payment-service.ts';
+import { PaymentProviderRegistry } from '../src/services/payment-provider-adapter.ts';
+import { SudoAfricaPaymentAdapter } from '../src/services/sudo-africa-adapter.ts';
 import { createServer } from '../src/api/routes.ts';
 import type { AuthorizationContext } from '../src/types/authorization.ts';
 
@@ -425,8 +427,13 @@ describe('Module 39: System Integrations, External Services & API Management', (
   it('6. verifies inbound webhook HMAC signatures, blocks timestamp replay attacks, and ignores duplicate eventIds idempotently', async () => {
     const repo = new MatipRepository();
     const configService = new SystemConfigurationService(repo);
-    const paymentService = new PaymentService(repo);
+    const testSecret = 'system_integrations_test_webhook_secret_2026';
+    const registry = new PaymentProviderRegistry();
+    registry.registerAdapter(new SudoAfricaPaymentAdapter({ webhookSecret: testSecret }));
+    const paymentService = new PaymentService(repo, registry);
     const service = new SystemIntegrationsService(repo, { configService, paymentService });
+
+    const previousSudoWebhookSecret = process.env.SUDO_WEBHOOK_SECRET;
 
     const nowSec = Math.floor(Date.now() / 1000);
     const payloadObj = {
@@ -438,55 +445,82 @@ describe('Module 39: System Integrations, External Services & API Management', (
     };
     const rawBody = JSON.stringify(payloadObj);
 
-    // 1. Invalid signature -> rejected with 401 WEBHOOK_SIGNATURE_INVALID
-    const badSigRes = await service.verifyAndProcessWebhook({
-      integrationCode: 'SUDO_AFRICA',
-      rawBody,
-      signatureHeader: 'invalid_hmac_signature_deadbeef',
-      timestampHeader: nowSec
-    });
-    assert.equal(badSigRes.processed, false);
-    assert.equal(badSigRes.statusCode, 401);
-    assert.equal(badSigRes.errorCategory, 'WEBHOOK_SIGNATURE_INVALID');
+    try {
+      // 0. Missing signing secret must fail closed (no predictable default secret)
+      delete process.env.SUDO_WEBHOOK_SECRET;
+      assert.throws(
+        () => service.computeWebhookHmacSignature('SUDO_AFRICA', rawBody, nowSec),
+        /not configured/
+      );
+      const unconfiguredRes = await service.verifyAndProcessWebhook({
+        integrationCode: 'SUDO_AFRICA',
+        rawBody,
+        signatureHeader: 'invalid_hmac_signature_deadbeef',
+        timestampHeader: nowSec
+      });
+      assert.equal(unconfiguredRes.processed, false);
+      assert.equal(unconfiguredRes.statusCode, 503);
+      assert.equal(unconfiguredRes.errorCategory, 'CONFIGURATION_ERROR');
 
-    // 2. Stale timestamp outside 300s replay window -> rejected with 401 WEBHOOK_REPLAY_DETECTED
-    const staleTimestamp = nowSec - 900; // 15 minutes old
-    const staleSig = service.computeWebhookHmacSignature('SUDO_AFRICA', rawBody, staleTimestamp);
-    const replayRes = await service.verifyAndProcessWebhook({
-      integrationCode: 'SUDO_AFRICA',
-      rawBody,
-      signatureHeader: staleSig,
-      timestampHeader: staleTimestamp
-    });
-    assert.equal(replayRes.processed, false);
-    assert.equal(replayRes.statusCode, 401);
-    assert.equal(replayRes.errorCategory, 'WEBHOOK_REPLAY_DETECTED');
+      // Configure explicit test secret (both SystemIntegrations and PaymentService adapter use it)
+      process.env.SUDO_WEBHOOK_SECRET = testSecret;
 
-    // 3. Valid signature + fresh timestamp -> processed once
-    const validSig = service.computeWebhookHmacSignature('SUDO_AFRICA', rawBody, nowSec);
-    const validRes = await service.verifyAndProcessWebhook({
-      integrationCode: 'SUDO_AFRICA',
-      rawBody,
-      signatureHeader: validSig,
-      timestampHeader: nowSec
-    });
-    assert.equal(validRes.processed, true);
-    assert.equal(validRes.isDuplicate, false);
-    assert.equal(validRes.statusCode, 200);
+      // 1. Invalid signature -> rejected with 401 WEBHOOK_SIGNATURE_INVALID
+      const badSigRes = await service.verifyAndProcessWebhook({
+        integrationCode: 'SUDO_AFRICA',
+        rawBody,
+        signatureHeader: 'invalid_hmac_signature_deadbeef',
+        timestampHeader: nowSec
+      });
+      assert.equal(badSigRes.processed, false);
+      assert.equal(badSigRes.statusCode, 401);
+      assert.equal(badSigRes.errorCategory, 'WEBHOOK_SIGNATURE_INVALID');
 
-    // 4. Re-sending the exact same eventId -> safely ignored as duplicate (idempotent)
-    const duplicateRes = await service.verifyAndProcessWebhook({
-      integrationCode: 'SUDO_AFRICA',
-      rawBody,
-      signatureHeader: validSig,
-      timestampHeader: nowSec
-    });
-    assert.equal(duplicateRes.processed, true);
-    assert.equal(duplicateRes.isDuplicate, true);
-    assert.equal(duplicateRes.statusCode, 200);
+      // 2. Stale timestamp outside 300s replay window -> rejected with 401 WEBHOOK_REPLAY_DETECTED
+      const staleTimestamp = nowSec - 900; // 15 minutes old
+      const staleSig = service.computeWebhookHmacSignature('SUDO_AFRICA', rawBody, staleTimestamp);
+      const replayRes = await service.verifyAndProcessWebhook({
+        integrationCode: 'SUDO_AFRICA',
+        rawBody,
+        signatureHeader: staleSig,
+        timestampHeader: staleTimestamp
+      });
+      assert.equal(replayRes.processed, false);
+      assert.equal(replayRes.statusCode, 401);
+      assert.equal(replayRes.errorCategory, 'WEBHOOK_REPLAY_DETECTED');
 
-    const sudoAfter = service.getIntegrationByCode(adminCtx, 'SUDO_AFRICA');
-    assert.equal(sudoAfter.healthMetrics.webhooksDuplicateIgnored, 1);
+      // 3. Valid signature + fresh timestamp -> processed once
+      const validSig = service.computeWebhookHmacSignature('SUDO_AFRICA', rawBody, nowSec);
+      const validRes = await service.verifyAndProcessWebhook({
+        integrationCode: 'SUDO_AFRICA',
+        rawBody,
+        signatureHeader: validSig,
+        timestampHeader: nowSec
+      });
+      assert.equal(validRes.processed, true);
+      assert.equal(validRes.isDuplicate, false);
+      assert.equal(validRes.statusCode, 200);
+
+      // 4. Re-sending the exact same eventId -> safely ignored as duplicate (idempotent)
+      const duplicateRes = await service.verifyAndProcessWebhook({
+        integrationCode: 'SUDO_AFRICA',
+        rawBody,
+        signatureHeader: validSig,
+        timestampHeader: nowSec
+      });
+      assert.equal(duplicateRes.processed, true);
+      assert.equal(duplicateRes.isDuplicate, true);
+      assert.equal(duplicateRes.statusCode, 200);
+
+      const sudoAfter = service.getIntegrationByCode(adminCtx, 'SUDO_AFRICA');
+      assert.equal(sudoAfter.healthMetrics.webhooksDuplicateIgnored, 1);
+    } finally {
+      if (previousSudoWebhookSecret === undefined) {
+        delete process.env.SUDO_WEBHOOK_SECRET;
+      } else {
+        process.env.SUDO_WEBHOOK_SECRET = previousSudoWebhookSecret;
+      }
+    }
   });
 
   it('7. protects shared payment gateway availability and serves Module 39 UI (/admin/integrations) and REST APIs over HTTP', async () => {

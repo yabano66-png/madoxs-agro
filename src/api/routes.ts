@@ -307,21 +307,23 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
       appendCookieHeader(`matip_token=; Path=/; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secureFlag}`);
     };
 
+    // SECURITY: Never mint a session from an unauthenticated/query userId parameter.
+    // Returns the current valid session only when it matches an optional expected userId.
     const ensureSessionForUserId = (uid?: string | null) => {
       const currentSession = getAuthSession();
-      if (currentSession && (!uid || currentSession.userId === uid)) {
-        return currentSession;
-      }
-      if (uid) {
-        const u = repo.getUser(uid);
-        if (u) {
-          const roles = repo.getParty(u.partyId)?.roles;
-          const newSession = authService.createSessionForUser(uid, roles as any);
-          setSessionCookie(newSession.token);
-          return newSession;
-        }
-      }
+      if (!currentSession) return undefined;
+      if (uid && currentSession.userId !== uid) return undefined;
       return currentSession;
+    };
+
+    const sanitizeAuthPayload = (payload: any) => {
+      if (!payload || typeof payload !== 'object') return payload;
+      const safe: any = { ...payload };
+      if (safe.user) safe.user = AuthService.sanitizeUser(safe.user);
+      if (safe.context && safe.context.user) {
+        safe.context = { ...safe.context, user: AuthService.sanitizeUser(safe.context.user) };
+      }
+      return safe;
     };
 
     const requirePermission = (action: ActionCode, resource: ResourceCode, targetContext?: any) => {
@@ -379,23 +381,23 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
         return sendHtml(200, renderRegisterPage(repo.getActiveSlideImages()));
       }
       if (method === 'GET' && (url.pathname === '/choose-language' || url.pathname === '/language')) {
-        const session = ensureSessionForUserId(url.searchParams.get('userId'));
-        const userId = url.searchParams.get('userId') || session?.userId || '';
+        const session = getAuthSession();
+        const userId = session?.userId || '';
         const user = userId ? repo.getUser(userId) : undefined;
         const accountType = url.searchParams.get('accountType') || (user as any)?.accountType || '';
         return sendHtml(200, renderChooseLanguagePage({ userId, accountType }));
       }
       if (method === 'GET' && url.pathname === '/verify-identity') {
-        const session = ensureSessionForUserId(url.searchParams.get('userId'));
-        const userId = url.searchParams.get('userId') || session?.userId || '';
+        const session = getAuthSession();
+        const userId = session?.userId || '';
         const user = userId ? repo.getUser(userId) : undefined;
         const accountType = url.searchParams.get('accountType') || user?.accountType || '';
         const returnUrl = url.searchParams.get('returnUrl') || '';
         return sendHtml(200, renderVerifyIdentityPage({ userId, accountType, returnUrl }));
       }
       if (method === 'GET' && url.pathname === '/verify-organization') {
-        const session = ensureSessionForUserId(url.searchParams.get('userId'));
-        const userId = url.searchParams.get('userId') || session?.userId || '';
+        const session = getAuthSession();
+        const userId = session?.userId || '';
         const user = userId ? repo.getUser(userId) : undefined;
         const methodParam = url.searchParams.get('method') || user?.identityVerification?.method || 'NIN';
         const returnUrl = url.searchParams.get('returnUrl') || '';
@@ -415,8 +417,8 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
         }));
       }
       if (method === 'GET' && url.pathname === '/identity-verified') {
-        const session = ensureSessionForUserId(url.searchParams.get('userId'));
-        const userId = url.searchParams.get('userId') || session?.userId || '';
+        const session = getAuthSession();
+        const userId = session?.userId || '';
         const returnUrl = url.searchParams.get('returnUrl') || '';
         const methodParam = url.searchParams.get('method') || '';
         let accountType = url.searchParams.get('accountType') || '';
@@ -559,18 +561,9 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
         return sendHtml(200, renderResetPasswordPage({ token }));
       }
       if (method === 'GET' && url.pathname === '/onboarding') {
-        let session = getAuthSession();
+        // SECURITY: Never mint a session from a query-string userId. Require an authenticated session.
+        const session = getAuthSession();
         if (!session) {
-          const uid = url.searchParams.get('userId');
-          if (uid) {
-            const u = repo.getUser(uid);
-            if (u) {
-              const roles = repo.getParty(u.partyId)?.roles || ['SUPPLIER'];
-              session = authService.createSessionForUser(uid, roles as any);
-              setSessionCookie(session.token, 24 * 3600);
-              return sendHtml(200, renderOnboardingPage());
-            }
-          }
           res.writeHead(302, { Location: `/login?returnUrl=${encodeURIComponent('/onboarding')}` });
           return res.end();
         }
@@ -722,7 +715,7 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
         const ledger = repo.getWalletLedger(wallet.walletId);
         const token = getSessionToken();
         const authContext = token ? authService.getAuthContext(token) || undefined : undefined;
-        const earnings = settlementService.getPayeeEarningsSummary(partyId);
+        const earnings = settlementService.getPayeeEarningsSummary(partyId, authContext);
         const isFinanceOrAdmin = authoritativeRoles.includes('MADOX_ADMIN') || authoritativeRoles.includes('FINANCIER');
         const withdrawals = settlementService.listWithdrawals(
           isFinanceOrAdmin ? undefined : { partyId },
@@ -1715,6 +1708,45 @@ export function createServer(repo: MatipRepository, platformTreasuryPartyId: str
         }
       }
 
+      // REST API: GET /api/v1/admin/communications (communication governance console data)
+      if (method === 'GET' && url.pathname === '/api/v1/admin/communications') {
+        const token = getSessionToken();
+        if (!token) return sendJson(401, { error: 'Authentication required' });
+        try {
+          const authContext = authService.getAuthContext(token);
+          if (!authContext) return sendJson(401, { error: 'Authentication required' });
+          const authzContext = authzService.buildContext(
+            authContext.user.userId,
+            authContext.party.partyId,
+            authContext.roles,
+            authContext.organization?.organizationId
+          );
+          authzService.enforce(authzContext, 'read', 'communications', { targetPartyId: authContext.party.partyId });
+          const tab = (url.searchParams.get('tab') || 'deliveries') as string;
+          const status = (url.searchParams.get('status') as any) || undefined;
+          const channel = (url.searchParams.get('channel') as any) || undefined;
+          const category = (url.searchParams.get('category') as any) || undefined;
+          const stats = notificationService.getDeliveryStats(authContext);
+          const deliveryLogs = notificationService.listDeliveryLogs({ status, channel, category }, authContext);
+          const templates = notificationService.listTemplates();
+          const announcements = notificationService.listAnnouncements(authContext);
+          return sendJson(200, {
+            success: true,
+            activeTab: tab,
+            stats,
+            deliveryLogs,
+            templates,
+            announcements
+          });
+        } catch (err: any) {
+          const msg = String(err?.message || '');
+          if (msg.includes('Authentication required') || msg.includes('UNAUTHORIZED')) {
+            return sendJson(401, { error: msg });
+          }
+          return sendJson(403, { error: msg });
+        }
+      }
+
       if (method === 'GET' && url.pathname === '/admin/communications') {
         try {
           const authContext = requirePermission('read', 'communications');
@@ -1963,95 +1995,79 @@ self.addEventListener('fetch', (event) => {
       if (method === 'POST' && url.pathname === '/api/v1/auth/register') {
         const body = await readBody();
         const result = await authService.register(body);
-        if (body.accountType) {
-          result.user.accountStatus = 'ACTIVE';
-          result.user.onboardingCompleted = true;
-          result.user.onboardingStep = 'COMPLETED';
-          repo.saveUser(result.user);
-        }
-        const latestOtp = repo.getLatestOtpForUser(result.user.userId);
-        const roles = repo.getParty(result.user.partyId)?.roles;
-        const session = authService.createSessionForUser(result.user.userId, roles as any);
-        setSessionCookie(session.token);
-        return sendJson(201, { success: true, ...result, token: session.token, devOtpCode: latestOtp?.code });
+        // SECURITY: New accounts remain UNVERIFIED until OTP verification succeeds.
+        // No session or OTP code is returned by the registration endpoint.
+        return sendJson(201, {
+          success: true,
+          ...result,
+          user: AuthService.sanitizeUser(result.user),
+          verificationRequired: true
+        });
       }
 
       if (method === 'POST' && url.pathname === '/api/v1/auth/verify-otp') {
         const { userId, code } = await readBody();
         const result = authService.verifyOtp(userId, code);
         setSessionCookie(result.session.token);
-        return sendJson(200, result);
+        return sendJson(200, sanitizeAuthPayload(result));
       }
 
       if (method === 'POST' && url.pathname === '/api/v1/auth/resend-otp') {
         const { userId, channel } = await readBody();
         const otp = await authService.resendOtp(userId, channel);
-        return sendJson(200, { success: true, otpId: otp.otpId, resendAvailableAt: otp.resendAvailableAt, devOtpCode: otp.code });
+        return sendJson(200, { success: true, otpId: otp.otpId, resendAvailableAt: otp.resendAvailableAt });
       }
 
       if (method === 'POST' && url.pathname === '/api/v1/auth/set-language') {
+        const session = getAuthSession();
+        if (!session) return sendJson(401, { error: 'Authentication required' });
         const body = await readBody();
-        const userId = body.userId || getAuthSession()?.userId;
+        const userId = session.userId;
         const language = body.language || 'en';
-        if (userId) {
-          authService.setPreferredLanguage(userId, language);
-          ensureSessionForUserId(userId);
-        }
+        authService.setPreferredLanguage(userId, language);
         appendCookieHeader(`madox_lang=${encodeURIComponent(language)}; Path=/; Max-Age=31536000; SameSite=Lax`);
         return sendJson(200, { success: true, language });
       }
 
       if (method === 'POST' && url.pathname === '/api/v1/auth/verify-identity') {
+        const session = getAuthSession();
+        if (!session) return sendJson(401, { error: 'Authentication required' });
         const body = await readBody();
-        const userId = body.userId || getAuthSession()?.userId;
+        const userId = session.userId;
         const { method: idMethod, idNumber, dateOfBirth } = body;
-        if (!userId) return sendJson(400, { error: 'User ID is required' });
         try {
           const result = authService.recordIdentityVerification(userId, { method: idMethod, idNumber, dateOfBirth });
-          const user = result.user;
-          const roles = repo.getParty(user.partyId)?.roles || (user.accountType === 'PERSONAL' ? ['BUYER'] : user.accountType === 'ORGANIZATION' ? ['COOPERATIVE', 'ORGANIZATION_ADMIN'] : ['SUPPLIER']);
-          const session = authService.createSessionForUser(userId, roles as any);
-          setSessionCookie(session.token);
-          return sendJson(200, { ...result, token: session.token });
+          return sendJson(200, sanitizeAuthPayload(result));
         } catch (err: any) {
           return sendJson(400, { error: err.message });
         }
       }
 
       if (method === 'POST' && url.pathname === '/api/v1/auth/skip-identity') {
-        const body = await readBody();
-        const userId = body.userId || getAuthSession()?.userId;
-        if (userId) {
-          authService.skipIdentityVerification(userId);
-          ensureSessionForUserId(userId);
-        }
+        const session = getAuthSession();
+        if (!session) return sendJson(401, { error: 'Authentication required' });
+        authService.skipIdentityVerification(session.userId);
         return sendJson(200, { success: true, skipped: true });
       }
 
       if (method === 'POST' && url.pathname === '/api/v1/auth/verify-organization') {
+        const session = getAuthSession();
+        if (!session) return sendJson(401, { error: 'Authentication required' });
         const body = await readBody();
-        const userId = body.userId || getAuthSession()?.userId;
+        const userId = session.userId;
         const { cacNumber, tinNumber, organizationName } = body;
-        if (!userId) return sendJson(400, { error: 'User ID is required' });
         try {
           const result = authService.recordOrganizationVerification(userId, { cacNumber, tinNumber, organizationName });
-          const user = result.user;
-          const roles = repo.getParty(user.partyId)?.roles || ['COOPERATIVE', 'ORGANIZATION_ADMIN'];
-          const session = authService.createSessionForUser(userId, roles as any);
-          setSessionCookie(session.token);
-          return sendJson(200, { ...result, token: session.token });
+          return sendJson(200, sanitizeAuthPayload(result));
         } catch (err: any) {
           return sendJson(400, { error: err.message });
         }
       }
 
       if (method === 'POST' && url.pathname === '/api/v1/auth/skip-organization-verification') {
-        const body = await readBody();
-        const userId = body.userId || getAuthSession()?.userId;
-        if (userId) {
-          authService.skipOrganizationVerification(userId);
-          ensureSessionForUserId(userId);
-        }
+        const session = getAuthSession();
+        if (!session) return sendJson(401, { error: 'Authentication required' });
+        authService.skipOrganizationVerification(session.userId);
         return sendJson(200, { success: true, skipped: true });
       }
 
@@ -2070,7 +2086,7 @@ self.addEventListener('fetch', (event) => {
         });
         const maxAge = result.session.rememberMe ? 7 * 24 * 3600 : 24 * 3600;
         setSessionCookie(result.session.token, maxAge);
-        return sendJson(200, { success: true, ...result });
+        return sendJson(200, { success: true, ...sanitizeAuthPayload(result) });
       }
 
       // ==========================================
@@ -2240,8 +2256,14 @@ self.addEventListener('fetch', (event) => {
           const payload = await verifyRes.json();
 
           const clientId = process.env.GOOGLE_CLIENT_ID;
-          if (clientId && payload.aud !== clientId) {
+          if (!clientId || clientId.includes('your_google_client_id') || clientId.trim() === '') {
+            throw new Error('Google OAuth is not configured');
+          }
+          if (payload.aud !== clientId) {
             throw new Error('Google credential audience does not match configured Client ID');
+          }
+          if (!payload.email || !(payload.email_verified === 'true' || payload.email_verified === true)) {
+            throw new Error('Google account email is not verified');
           }
 
           const clientIp = (req.socket?.remoteAddress || req.headers['x-forwarded-for'] as string) || '127.0.0.1';
@@ -2262,44 +2284,54 @@ self.addEventListener('fetch', (event) => {
           });
 
           setSessionCookie(authResult.session.token, 7 * 24 * 3600);
-          return sendJson(200, { success: true, ...authResult });
+          return sendJson(200, { success: true, ...sanitizeAuthPayload(authResult) });
         } catch (err: any) {
           return sendJson(400, { error: err.message });
         }
       }
 
       if (method === 'POST' && url.pathname === '/api/v1/auth/google') {
+        // SECURITY: Never trust client-supplied Google identity fields (sub/email).
+        // Only accept a Google-issued ID token and validate it with Google + configured audience.
         const body = await readBody();
-        const clientIp = (req.socket?.remoteAddress || req.headers['x-forwarded-for'] as string) || '127.0.0.1';
-        const userAgent = (req.headers['user-agent'] as string) || 'Google-SSO';
-        let result: any;
-        if (body.sub) {
-          result = await authService.authenticateWithGoogleOAuth({
-            sub: body.sub,
-            email: body.email,
-            email_verified: body.email_verified !== false,
-            name: body.name,
-            given_name: body.given_name,
-            family_name: body.family_name,
-            picture: body.picture,
-            accountType: body.accountType,
-            returnUrl: body.returnUrl,
-            ipAddress: clientIp,
-            userAgent
-          });
-        } else {
-          result = await authService.loginWithGoogle({
-            email: body.email,
-            name: body.name,
-            role: body.role,
-            accountType: body.accountType,
-            returnUrl: body.returnUrl,
-            ipAddress: clientIp,
-            userAgent
-          });
+        const idToken = body.credential || body.id_token;
+        if (!idToken) {
+          return sendJson(400, { error: 'Google credential ID token is required' });
         }
-        setSessionCookie(result.session.token, 7 * 24 * 3600);
-        return sendJson(200, { success: true, ...result });
+        const clientId = process.env.GOOGLE_CLIENT_ID;
+        if (!clientId || clientId.includes('your_google_client_id') || clientId.trim() === '') {
+          return sendJson(400, { error: 'Google OAuth is not configured' });
+        }
+        try {
+          const verifyRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
+          if (!verifyRes.ok) throw new Error('Invalid or expired Google credential');
+          const payload = await verifyRes.json();
+          if (payload.aud !== clientId) {
+            throw new Error('Google credential audience does not match configured Client ID');
+          }
+          if (!payload.email || !(payload.email_verified === 'true' || payload.email_verified === true)) {
+            throw new Error('Google account email is not verified');
+          }
+          const clientIp = (req.socket?.remoteAddress || req.headers['x-forwarded-for'] as string) || '127.0.0.1';
+          const userAgent = (req.headers['user-agent'] as string) || 'Google-SSO';
+          const result = await authService.authenticateWithGoogleOAuth({
+            sub: payload.sub,
+            email: payload.email,
+            email_verified: true,
+            name: payload.name,
+            given_name: payload.given_name,
+            family_name: payload.family_name,
+            picture: payload.picture,
+            accountType: body.accountType,
+            returnUrl: body.returnUrl,
+            ipAddress: clientIp,
+            userAgent
+          });
+          setSessionCookie(result.session.token, 7 * 24 * 3600);
+          return sendJson(200, { success: true, ...sanitizeAuthPayload(result) });
+        } catch (err: any) {
+          return sendJson(400, { error: err.message });
+        }
       }
 
       if (method === 'POST' && url.pathname === '/api/v1/auth/logout') {
@@ -2353,7 +2385,7 @@ self.addEventListener('fetch', (event) => {
         if (!token) return sendJson(401, { error: 'Authentication required' });
         const context = authService.getAuthContext(token);
         if (!context) return sendJson(401, { error: 'Invalid or expired session' });
-        return sendJson(200, { success: true, context });
+        return sendJson(200, { success: true, context: sanitizeAuthPayload({ context }).context });
       }
 
       if (method === 'GET' && url.pathname === '/api/v1/admin/overview') {
@@ -2374,10 +2406,10 @@ self.addEventListener('fetch', (event) => {
         const { identifier } = await readBody();
         const clientIp = (req.socket?.remoteAddress || req.headers['x-forwarded-for'] as string) || '127.0.0.1';
         const result = authService.requestPasswordReset(identifier, { ipAddress: clientIp });
+        // SECURITY: Never disclose the reset token in the HTTP response; deliver it out-of-band only.
         return sendJson(200, {
           success: true,
-          message: result.message,
-          ...(result.resetToken ? { resetToken: result.resetToken, expiresAt: result.expiresAt } : {})
+          message: result.message
         });
       }
 
@@ -2411,43 +2443,62 @@ self.addEventListener('fetch', (event) => {
       }
 
       if (method === 'PUT' && url.pathname === '/api/v1/auth/account-status') {
-        const { adminPartyId, targetUserId, newStatus } = await readBody();
-        const user = authService.updateAccountStatus(adminPartyId, targetUserId, newStatus);
-        return sendJson(200, { success: true, user });
+        const session = getAuthSession();
+        if (!session) return sendJson(401, { error: 'Authentication required' });
+        try {
+          requirePermission('manage', 'users');
+        } catch (err: any) {
+          return sendJson(err.message.includes('Authentication') ? 401 : 403, { error: err.message });
+        }
+        const { targetUserId, newStatus } = await readBody();
+        const user = authService.updateAccountStatus(session.party.partyId, targetUserId, newStatus);
+        return sendJson(200, { success: true, user: AuthService.sanitizeUser(user) });
       }
 
       // ==========================================
       // REST API: ONBOARDING (MODULE 5)
       // ==========================================
       if (method === 'POST' && url.pathname === '/api/v1/onboarding/profile') {
+        const session = getAuthSession();
+        if (!session) return sendJson(401, { error: 'Authentication required' });
         const body = await readBody();
-        const userId = body.userId || getAuthUser()?.userId;
-        if (!userId) return sendJson(400, { error: 'userId or Bearer token required' });
-        const result = await authService.completeOnboardingProfile(userId, body);
-        return sendJson(200, { success: true, ...result });
+        if (body.userId && body.userId !== session.userId) {
+          return sendJson(403, { error: 'Cannot modify another user\'s onboarding profile.' });
+        }
+        const result = await authService.completeOnboardingProfile(session.userId, body);
+        return sendJson(200, { success: true, ...result, user: AuthService.sanitizeUser(result.user) });
       }
 
       if (method === 'POST' && url.pathname === '/api/v1/onboarding/organization') {
+        const session = getAuthSession();
+        if (!session) return sendJson(401, { error: 'Authentication required' });
         const body = await readBody();
-        const userId = body.userId || getAuthUser()?.userId;
-        if (!userId) return sendJson(400, { error: 'userId or Bearer token required' });
-        const result = await authService.createOrganizationOnboarding(userId, body);
+        if (body.userId && body.userId !== session.userId) {
+          return sendJson(403, { error: 'Cannot create an organization for another user.' });
+        }
+        const result = await authService.createOrganizationOnboarding(session.userId, body);
         return sendJson(201, { success: true, ...result });
       }
 
       if (method === 'POST' && url.pathname === '/api/v1/onboarding/invite') {
+        const session = getAuthSession();
+        if (!session) return sendJson(401, { error: 'Authentication required' });
         const body = await readBody();
-        const invitedByUserId = body.invitedByUserId || getAuthUser()?.userId;
-        if (!invitedByUserId) return sendJson(400, { error: 'invitedByUserId or Bearer token required' });
-        const invitation = await authService.createOrganizationInvitation(invitedByUserId, body);
+        if (body.invitedByUserId && body.invitedByUserId !== session.userId) {
+          return sendJson(403, { error: 'Cannot invite on behalf of another user.' });
+        }
+        const invitation = await authService.createOrganizationInvitation(session.userId, body);
         return sendJson(201, { success: true, invitation });
       }
 
       if (method === 'POST' && url.pathname === '/api/v1/onboarding/accept-invite') {
+        const session = getAuthSession();
+        if (!session) return sendJson(401, { error: 'Authentication required' });
         const body = await readBody();
-        const userId = body.userId || getAuthUser()?.userId;
-        if (!userId) return sendJson(400, { error: 'userId or Bearer token required' });
-        const result = await authService.acceptOrganizationInvitation(userId, body.token);
+        if (body.userId && body.userId !== session.userId) {
+          return sendJson(403, { error: 'Cannot accept an invitation for another user.' });
+        }
+        const result = await authService.acceptOrganizationInvitation(session.userId, body.token);
         return sendJson(200, { success: true, ...result });
       }
 
@@ -2455,25 +2506,46 @@ self.addEventListener('fetch', (event) => {
       // REST API: USER PROFILE (SECTION 7)
       // ==========================================
       if (method === 'GET' && url.pathname.startsWith('/api/v1/profile')) {
-        const userId = url.searchParams.get('userId') || getAuthUser()?.userId;
-        if (!userId) return sendJson(400, { error: 'userId or Bearer token required' });
-        const profile = profileService.getUserProfile(userId);
+        const session = getAuthSession();
+        if (!session) return sendJson(401, { error: 'Authentication required' });
+        const callerUser = repo.getUser(session.userId);
+        const callerParty = callerUser ? repo.getParty(callerUser.partyId) : undefined;
+        const callerRoles: string[] = callerParty?.roles || session.roles || [];
+        const requestedUserId = url.searchParams.get('userId') || session.userId;
+        if (requestedUserId !== session.userId && !callerRoles.includes('MADOX_ADMIN')) {
+          return sendJson(403, { error: 'FORBIDDEN: Cannot access another user\'s profile.' });
+        }
+        const profile = profileService.getUserProfile(requestedUserId);
         return sendJson(200, { success: true, profile });
       }
 
       if (method === 'PUT' && url.pathname.startsWith('/api/v1/profile')) {
+        const session = getAuthSession();
+        if (!session) return sendJson(401, { error: 'Authentication required' });
         const body = await readBody();
-        const userId = body.userId || getAuthUser()?.userId;
-        if (!userId) return sendJson(400, { error: 'userId required' });
-        const profile = profileService.updateProfile(userId, body);
+        const callerUser = repo.getUser(session.userId);
+        const callerParty = callerUser ? repo.getParty(callerUser.partyId) : undefined;
+        const callerRoles: string[] = callerParty?.roles || session.roles || [];
+        const targetUserId = body.userId || session.userId;
+        if (targetUserId !== session.userId && !callerRoles.includes('MADOX_ADMIN')) {
+          return sendJson(403, { error: 'FORBIDDEN: Cannot modify another user\'s profile.' });
+        }
+        const profile = profileService.updateProfile(targetUserId, body);
         return sendJson(200, { success: true, profile });
       }
 
       if (method === 'POST' && url.pathname === '/api/v1/profile/change-password') {
+        const session = getAuthSession();
+        if (!session) return sendJson(401, { error: 'Authentication required' });
         const { currentPassword, newPassword, userId: explicitUserId } = await readBody();
-        const userId = explicitUserId || getAuthUser()?.userId;
-        if (!userId) return sendJson(400, { error: 'userId required' });
-        const success = profileService.changePassword(userId, currentPassword, newPassword);
+        if (explicitUserId && explicitUserId !== session.userId) {
+          return sendJson(403, { error: 'FORBIDDEN: Cannot change another user\'s password.' });
+        }
+        const token = getSessionToken();
+        const success = profileService.changePassword(session.userId, currentPassword, newPassword, undefined, token ? {
+          currentSessionToken: token,
+          revokeOtherSessions: true
+        } : undefined);
         return sendJson(200, { success });
       }
 
@@ -2481,19 +2553,19 @@ self.addEventListener('fetch', (event) => {
       // REST API: DASHBOARD (SECTION 8)
       // ==========================================
       if (method === 'GET' && url.pathname === '/api/v1/dashboard') {
-        const authUser = getAuthUser();
         const session = getAuthSession();
+        const authUser = getAuthUser();
+        if (!session || !authUser) return sendJson(401, { error: 'Authentication required' });
         const queryUserId = url.searchParams.get('userId') || undefined;
-        if (authUser && queryUserId && queryUserId !== authUser.userId) {
+        if (queryUserId && queryUserId !== authUser.userId) {
           const callerParty = authUser.partyId ? repo.getParty(authUser.partyId) : undefined;
-          const callerRoles = callerParty?.roles || session?.roles || [];
+          const callerRoles = callerParty?.roles || session.roles || [];
           if (!callerRoles.includes('MADOX_ADMIN')) {
             return sendJson(403, { error: 'FORBIDDEN: Cannot access another user\'s dashboard.' });
           }
         }
-        const userId = queryUserId || authUser?.userId;
+        const userId = queryUserId || authUser.userId;
         const role = (url.searchParams.get('role') as any) || undefined;
-        if (!userId) return sendJson(401, { error: 'Authentication required' });
         try {
           const dashboard = dashboardService.getDashboard(userId, role);
           return sendJson(200, { success: true, dashboard });
@@ -2509,12 +2581,26 @@ self.addEventListener('fetch', (event) => {
       // REST API: PROCUREMENT, SETTLEMENT, INTELLIGENCE
       // ==========================================
       if (method === 'POST' && url.pathname === '/api/v1/procurement/tickets') {
+        const session = getAuthSession();
+        if (!session) return sendJson(401, { error: 'Authentication required' });
+        const callerUser = repo.getUser(session.userId);
+        const callerRoles: string[] = (callerUser ? repo.getParty(callerUser.partyId)?.roles : undefined) || session.roles || [];
+        if (!callerRoles.some(r => ['MADOX_ADMIN', 'AGGREGATOR', 'PROCUREMENT_OFFICER', 'FIELD_OFFICER', 'WAREHOUSEMAN', 'WAREHOUSE_OPERATOR', 'ORGANIZATION_ADMIN', 'COOPERATIVE'].includes(r))) {
+          return sendJson(403, { error: 'Access Denied: Insufficient role to create procurement tickets.' });
+        }
         const payload = await readBody();
         const ticket = procurementService.createAndCommitTicket(payload);
         return sendJson(201, { success: true, ticket });
       }
 
       if (method === 'POST' && url.pathname === '/api/v1/settlement/execute') {
+        const session = getAuthSession();
+        if (!session) return sendJson(401, { error: 'Authentication required' });
+        const callerUser = repo.getUser(session.userId);
+        const callerRoles: string[] = (callerUser ? repo.getParty(callerUser.partyId)?.roles : undefined) || session.roles || [];
+        if (!callerRoles.some(r => ['MADOX_ADMIN', 'FINANCIER'].includes(r))) {
+          return sendJson(403, { error: 'Access Denied: Only MADOX_ADMIN or FINANCIER may execute settlement.' });
+        }
         const payload = await readBody();
         const result = procurementService.executeTicketSettlement(payload);
         return sendJson(200, { success: true, ticket: result.ticket, transaction: result.transaction });
@@ -2788,6 +2874,21 @@ self.addEventListener('fetch', (event) => {
       // REST API: ORGANIZATION & PROJECT (MODULE 11)
       // ==========================================
 
+      // REST API: GET /api/v1/organizations (list organizations visible to caller)
+      if (method === 'GET' && url.pathname === '/api/v1/organizations') {
+        const token = getSessionToken();
+        if (!token) return sendJson(401, { error: 'Authentication required' });
+        try {
+          const context = authService.getAuthContext(token);
+          if (!context) throw new Error('Invalid session');
+          const organizations = orgService.listOrganizations(context);
+          return sendJson(200, { success: true, count: organizations.length, organizations });
+        } catch (err: any) {
+          const status = err.message.includes('Access Denied') ? 403 : err.message.includes('Authentication') || err.message.includes('Invalid session') ? 401 : 400;
+          return sendJson(status, { error: err.message });
+        }
+      }
+
       if (method === 'POST' && url.pathname === '/api/v1/organizations') {
         const token = getSessionToken();
         if (!token) return sendJson(401, { error: 'Authentication required' });
@@ -2849,8 +2950,7 @@ self.addEventListener('fetch', (event) => {
 
       if (method === 'GET' && (url.pathname === '/organizations' || url.pathname === '/organization' || url.pathname === '/organization-dashboard' || url.pathname === '/organization-workspace' || url.pathname === '/admin/organizations' || url.pathname.match(/^\/organizations\/([^\/]+)$/))) {
         try {
-          const uid = url.searchParams.get('userId');
-          const session = ensureSessionForUserId(uid);
+          const session = getAuthSession();
           const token = session?.token || getSessionToken();
           if (!token) throw new Error('Authentication required');
           const context = authService.getAuthContext(token);
@@ -3825,19 +3925,9 @@ self.addEventListener('fetch', (event) => {
           let token = getSessionToken();
           let context = token ? authService.getAuthContext(token) : null;
           if (!context) {
-            const uid = url.searchParams.get('userId');
-            if (uid) {
-              const u = repo.getUser(uid);
-              if (u) {
-                const roles = repo.getParty(u.partyId)?.roles || ['SUPPLIER'];
-                const session = authService.createSessionForUser(uid, roles as any);
-                setSessionCookie(session.token, 24 * 3600);
-                token = session.token;
-                context = authService.getAuthContext(token);
-              }
-            }
+            res.writeHead(302, { Location: `/login?returnUrl=${encodeURIComponent(url.pathname)}` });
+            return res.end();
           }
-          if (!context) throw new Error('Authentication required');
           
           const dashboardData = vendorSupplierService.getVendorDashboard(context);
           let earningsSummary = null;
@@ -3891,11 +3981,17 @@ self.addEventListener('fetch', (event) => {
 
       if (method === 'POST' && url.pathname === '/api/v1/webhooks/payment') {
         try {
-          const data = await readBody();
-          const order = buyerCustomerService.processPaymentWebhook(data.intentId, data.status);
+          // SECURITY: Raw body + HMAC signature verification prevents forged payment confirmations.
+          const rawBody = await readRawBody();
+          const signature = (req.headers['x-madox-signature'] || req.headers['x-signature']) as string | undefined;
+          if (!buyerCustomerService.verifyWebhookSignature(rawBody, signature)) {
+            return sendJson(401, { error: 'Unauthorized webhook: invalid or missing signature.' });
+          }
+          const data = rawBody ? JSON.parse(rawBody) : {};
+          const order = buyerCustomerService.processPaymentWebhook(data.intentId, data.status, rawBody, signature);
           return sendJson(200, { success: true, orderId: order.orderId, status: order.status });
         } catch (err: any) {
-          return sendJson(400, { error: err.message });
+          return sendJson(String(err?.message || '').includes('Unauthorized webhook') ? 401 : 400, { error: err.message });
         }
       }
 
@@ -3904,19 +4000,9 @@ self.addEventListener('fetch', (event) => {
           let token = getSessionToken();
           let context = token ? authService.getAuthContext(token) : null;
           if (!context) {
-            const uid = url.searchParams.get('userId');
-            if (uid) {
-              const u = repo.getUser(uid);
-              if (u) {
-                const roles = repo.getParty(u.partyId)?.roles || ['BUYER'];
-                const session = authService.createSessionForUser(uid, roles as any);
-                setSessionCookie(session.token, 24 * 3600);
-                token = session.token;
-                context = authService.getAuthContext(token);
-              }
-            }
+            res.writeHead(302, { Location: `/login?returnUrl=${encodeURIComponent(url.pathname)}` });
+            return res.end();
           }
-          if (!context) throw new Error('Authentication required');
           
           let dashboardData: any = {
             pendingOrdersCount: 0,
@@ -3972,20 +4058,6 @@ self.addEventListener('fetch', (event) => {
         try {
           let token = getSessionToken();
           let context = token ? authService.getAuthContext(token) : null;
-          if (!context) {
-            const uid = url.searchParams.get('userId');
-            if (uid) {
-              const u = repo.getUser(uid);
-              if (u) {
-                const party = repo.getParty(u.partyId);
-                const roles = party?.roles && party.roles.length > 0 ? party.roles : ['FARMER'];
-                const session = authService.createSessionForUser(uid, roles as any);
-                setSessionCookie(session.token, 24 * 3600);
-                token = session.token;
-                context = authService.getAuthContext(token);
-              }
-            }
-          }
           if (!context) {
             res.writeHead(302, { Location: `/login?returnUrl=${encodeURIComponent(url.pathname)}` });
             return res.end();
@@ -4114,20 +4186,9 @@ self.addEventListener('fetch', (event) => {
           let token = getSessionToken();
           let context = token ? authService.getAuthContext(token) : null;
           if (!context) {
-            const uid = url.searchParams.get('userId');
-            if (uid) {
-              const u = repo.getUser(uid);
-              if (u) {
-                const party = repo.getParty(u.partyId);
-                const roles = party?.roles && party.roles.length > 0 ? party.roles : (u.accountType === 'FARMER' ? ['FARMER', 'BUYER'] : ['BUYER']);
-                const session = authService.createSessionForUser(uid, roles as any);
-                setSessionCookie(session.token, 24 * 3600);
-                token = session.token;
-                context = authService.getAuthContext(token);
-              }
-            }
+            res.writeHead(302, { Location: `/login?returnUrl=${encodeURIComponent(url.pathname)}` });
+            return res.end();
           }
-          if (!context) throw new Error('Authentication required');
 
           const userRoles = context.roles || [];
           const isFarmer = context.user.accountType === 'FARMER' || userRoles.includes('FARMER');
@@ -6271,10 +6332,10 @@ self.addEventListener('fetch', (event) => {
             return res.end();
           }
           const shellUser = { ...context.user, fullName: `${context.user.firstName} ${context.user.lastName}`, roles: context.roles, activeRole: context.roles[0], partyId: context.party.partyId };
-          const tx = paymentService.getPaymentTransaction(txId);
+          const tx = paymentService.getPaymentTransaction(txId, context);
           if (!tx) return sendJson(404, { error: `Transaction '${txId}' not found.` });
           const intent = tx.intentId ? paymentService.getPaymentIntent(tx.intentId) : undefined;
-          const refunds = paymentService.listPaymentRefunds({ transactionId: txId });
+          const refunds = paymentService.listPaymentRefunds({ transactionId: txId }, context);
           return sendHtml(200, renderPaymentDetailView(tx, intent, refunds, shellUser));
         } catch (err: any) {
           if (err.message?.includes('Access Denied')) {
@@ -6316,12 +6377,20 @@ self.addEventListener('fetch', (event) => {
 
       // REST API: GET /api/v1/payments/health
       if (method === 'GET' && url.pathname === '/api/v1/payments/health') {
+        const token = getSessionToken();
+        if (!token) return sendJson(401, { error: 'Authentication required' });
         try {
+          const context = authService.getAuthContext(token);
+          if (!context) throw new Error('Invalid session');
+          const allowedRoles = ['MADOX_ADMIN', 'FINANCIER', 'COMPLIANCE_OFFICER'];
+          if (!context.roles?.some(r => allowedRoles.includes(r))) {
+            return sendJson(403, { error: 'Access Denied: Insufficient role to inspect payment provider health.' });
+          }
           const provider = url.searchParams.get('provider') || undefined;
           const health = await paymentService.checkProviderHealth(provider);
           return sendJson(200, { success: true, health });
         } catch (err: any) {
-          return sendJson(400, { error: err.message });
+          return sendJson(err.message.includes('Access Denied') ? 403 : 400, { error: err.message });
         }
       }
 
@@ -6330,13 +6399,15 @@ self.addEventListener('fetch', (event) => {
         const token = getSessionToken();
         if (!token) return sendJson(401, { error: 'Authentication required' });
         try {
+          const context = authService.getAuthContext(token);
+          if (!context) throw new Error('Invalid session');
           const orderId = url.searchParams.get('orderId') || undefined;
           const buyerPartyId = url.searchParams.get('buyerPartyId') || undefined;
           const status = url.searchParams.get('status') || undefined;
-          const intents = paymentService.listPaymentIntents({ orderId, buyerPartyId, status });
+          const intents = paymentService.listPaymentIntents({ orderId, buyerPartyId, status }, context);
           return sendJson(200, { success: true, count: intents.length, intents });
         } catch (err: any) {
-          return sendJson(400, { error: err.message });
+          return sendJson(err.message.includes('Access Denied') ? 403 : 400, { error: err.message });
         }
       }
 
@@ -6394,16 +6465,49 @@ self.addEventListener('fetch', (event) => {
           if (!context) throw new Error('Invalid session');
           const body = await readBody();
           const orderId = body.orderId;
+          if (!orderId) return sendJson(400, { error: 'orderId is required.' });
           const order = repo.getOrder(orderId);
           if (!order) return sendJson(404, { error: `Order '${orderId}' not found.` });
 
-          const buyerPartyId = order.buyerPartyId || context.user.partyId;
+          // SECURITY: Caller must own the order (buyer party or their active organization).
+          const buyerPartyId = order.buyerPartyId;
+          if (!buyerPartyId) {
+            return sendJson(400, { error: 'Order has no buyer party and cannot be paid.' });
+          }
+          const callerPartyIds = new Set<string>([
+            context.user.partyId,
+            ...(context.party?.partyId ? [context.party.partyId] : []),
+            ...(context.organization?.organizationId ? [context.organization.organizationId] : []),
+            ...((context.organization as any)?.partyId ? [(context.organization as any).partyId] : []),
+            ...((context.user as any)?.organizationId ? [(context.user as any).organizationId] : [])
+          ].filter(Boolean));
+          if (!callerPartyIds.has(buyerPartyId)) {
+            return sendJson(403, { error: 'Access Denied: You can only pay for your own orders.' });
+          }
+
+          // SECURITY: Never trust a client-supplied amount. The order total is authoritative.
+          const orderTotal = Number(order.totalOrderValue);
+          if (!Number.isFinite(orderTotal) || orderTotal <= 0) {
+            return sendJson(400, { error: 'Order total is invalid and cannot be paid.' });
+          }
+          if (body.amount !== undefined && Number(body.amount) !== orderTotal) {
+            return sendJson(400, { error: 'Payment amount does not match the order total.' });
+          }
+          if (order.paymentStatus === 'PAID') {
+            return sendJson(409, { error: 'Order has already been paid.' });
+          }
+          if (order.status === 'CANCELLED') {
+            return sendJson(400, { error: 'Cancelled orders cannot be paid.' });
+          }
+
           let buyerWallet = repo.getWalletByPartyId(buyerPartyId);
           if (!buyerWallet) {
             buyerWallet = settlementService.getOrCreateAuthenticWallet(buyerPartyId, order.currency || 'NGN');
           }
-
-          const amountDue = Number(body.amount || order.totalOrderValue || 0);
+          const amountDue = orderTotal;
+          if (buyerWallet.isFrozen) {
+            return sendJson(400, { error: 'Wallet is frozen. Please contact support.' });
+          }
           if (buyerWallet.availableBalance < amountDue) {
             return sendJson(400, {
               error: `Insufficient wallet balance. Available: ₦${buyerWallet.availableBalance.toLocaleString()}, Required: ₦${amountDue.toLocaleString()}. Please fund your wallet or select another payment method.`
@@ -6417,9 +6521,9 @@ self.addEventListener('fetch', (event) => {
           repo.updateWallet(buyerWallet);
 
           const now = new Date().toISOString();
-          const ref = `wal_pay_${randomUUID().split('-')[0]}`;
+          const ref = `wal_pay_${crypto.randomUUID().split('-')[0]}`;
           repo.recordWalletLedgerEntry({
-            entryId: `wle_${randomUUID().split('-')[0]}`,
+            entryId: `wle_${crypto.randomUUID().split('-')[0]}`,
             walletId: buyerWallet.walletId,
             entryType: 'DEBIT',
             amount: amountDue,
@@ -6447,7 +6551,7 @@ self.addEventListener('fetch', (event) => {
           repo.updateWallet(vendorWallet);
 
           repo.recordWalletLedgerEntry({
-            entryId: `wle_${randomUUID().split('-')[0]}`,
+            entryId: `wle_${crypto.randomUUID().split('-')[0]}`,
             walletId: vendorWallet.walletId,
             entryType: 'CREDIT',
             amount: vendorAmount,
@@ -6469,7 +6573,7 @@ self.addEventListener('fetch', (event) => {
           repo.saveOrder(order);
 
           repo.saveOrderTimelineEvent({
-            eventId: `evt_${randomUUID().split('-')[0]}`,
+            eventId: `evt_${crypto.randomUUID().split('-')[0]}`,
             orderId: order.orderId,
             eventType: 'PAYMENT_CONFIRMED',
             timestamp: now,
@@ -6479,7 +6583,7 @@ self.addEventListener('fetch', (event) => {
 
           // Save PaymentTransaction record
           const tx = {
-            transactionId: `tx_${randomUUID().split('-')[0]}`,
+            transactionId: `tx_${crypto.randomUUID().split('-')[0]}`,
             transactionReference: ref,
             orderId: order.orderId,
             payerPartyId: buyerPartyId,
@@ -6545,13 +6649,15 @@ self.addEventListener('fetch', (event) => {
         const token = getSessionToken();
         if (!token) return sendJson(401, { error: 'Authentication required' });
         try {
+          const context = authService.getAuthContext(token);
+          if (!context) throw new Error('Invalid session');
           const transactionId = url.searchParams.get('transactionId') || undefined;
           const intentId = url.searchParams.get('intentId') || undefined;
           const status = url.searchParams.get('status') || undefined;
-          const refunds = paymentService.listPaymentRefunds({ transactionId, intentId, status });
+          const refunds = paymentService.listPaymentRefunds({ transactionId, intentId, status }, context);
           return sendJson(200, { success: true, count: refunds.length, refunds });
         } catch (err: any) {
-          return sendJson(400, { error: err.message });
+          return sendJson(err.message.includes('Access Denied') ? 403 : 400, { error: err.message });
         }
       }
 
@@ -6560,12 +6666,14 @@ self.addEventListener('fetch', (event) => {
         const token = getSessionToken();
         if (!token) return sendJson(401, { error: 'Authentication required' });
         try {
+          const context = authService.getAuthContext(token);
+          if (!context) throw new Error('Invalid session');
           const status = url.searchParams.get('status') || undefined;
           const transactionId = url.searchParams.get('transactionId') || undefined;
-          const reconciliations = paymentService.listReconciliations({ status, transactionId });
+          const reconciliations = paymentService.listReconciliations({ status, transactionId }, context);
           return sendJson(200, { success: true, count: reconciliations.length, reconciliations });
         } catch (err: any) {
-          return sendJson(400, { error: err.message });
+          return sendJson(err.message.includes('Access Denied') ? 403 : 400, { error: err.message });
         }
       }
 
@@ -6593,14 +6701,16 @@ self.addEventListener('fetch', (event) => {
         const token = getSessionToken();
         if (!token) return sendJson(401, { error: 'Authentication required' });
         try {
+          const context = authService.getAuthContext(token);
+          if (!context) throw new Error('Invalid session');
           const orderId = url.searchParams.get('orderId') || undefined;
           const intentId = url.searchParams.get('intentId') || undefined;
           const status = url.searchParams.get('status') || undefined;
           const provider = url.searchParams.get('provider') || undefined;
-          const transactions = paymentService.listPaymentTransactions({ orderId, intentId, status, provider });
+          const transactions = paymentService.listPaymentTransactions({ orderId, intentId, status, provider }, context);
           return sendJson(200, { success: true, count: transactions.length, transactions });
         } catch (err: any) {
-          return sendJson(400, { error: err.message });
+          return sendJson(err.message.includes('Access Denied') ? 403 : 400, { error: err.message });
         }
       }
 
@@ -6610,11 +6720,13 @@ self.addEventListener('fetch', (event) => {
         const token = getSessionToken();
         if (!token) return sendJson(401, { error: 'Authentication required' });
         try {
-          const tx = paymentService.getPaymentTransaction(txId);
+          const context = authService.getAuthContext(token);
+          if (!context) throw new Error('Invalid session');
+          const tx = paymentService.getPaymentTransaction(txId, context);
           if (!tx) return sendJson(404, { error: `Payment transaction '${txId}' not found.` });
           return sendJson(200, { success: true, transaction: tx });
         } catch (err: any) {
-          return sendJson(400, { error: err.message });
+          return sendJson(err.message.includes('Access Denied') ? 403 : 400, { error: err.message });
         }
       }
 
@@ -8917,11 +9029,14 @@ self.addEventListener('fetch', (event) => {
         try {
           const context = authService.getAuthContext(token);
           if (!context) throw new Error('Invalid session');
+          if (!context.roles?.some(r => ['MADOX_ADMIN', 'CUSTOMER_CARE'].includes(r))) {
+            return sendJson(403, { error: 'Access Denied: Only authorized administrators or customer care may dispatch notifications.' });
+          }
           const body = await readBody();
           const result = notificationService.dispatchNotification(body, context);
           return sendJson(201, { success: true, data: result });
         } catch (err: any) {
-          const status = err.message.includes('Access denied') || err.message.includes('Unauthorized') ? 403 : 400;
+          const status = err.message.includes('Access denied') || err.message.includes('Access Denied') || err.message.includes('Unauthorized') ? 403 : 400;
           return sendJson(status, { error: err.message });
         }
       }
@@ -9429,15 +9544,14 @@ self.addEventListener('fetch', (event) => {
             context
           );
 
-          if (url.searchParams.get('download') === '1') {
-            res.writeHead(200, {
-              'Content-Type': exportResult.mimeType,
-              'Content-Disposition': `attachment; filename="${exportResult.filename}"`
-            });
-            return res.end(exportResult.content);
-          }
-
-          return sendJson(200, { success: true, export: exportResult });
+          // Always serve audit exports as a hardened attachment so browsers never render/interpreting audit content inline.
+          res.writeHead(200, {
+            'Content-Type': exportResult.mimeType,
+            'Content-Disposition': `attachment; filename="${exportResult.filename}"`,
+            'X-Content-Type-Options': 'nosniff',
+            'Cache-Control': 'no-store'
+          });
+          return res.end(exportResult.content);
         } catch (err: any) {
           return sendJson(mapAuditSecurityErrorStatus(err), { error: err.message });
         }
@@ -10562,7 +10676,7 @@ self.addEventListener('fetch', (event) => {
         const ctx = authzService.buildContext(authContext.user.userId, authContext.party.partyId, authContext.roles, authContext.organization?.organizationId);
         const summary = backupRecoveryService.getDashboardSummary(authCtx);
         const canManage = authzService.can(ctx, 'manage', 'backups').allowed;
-        const canRestore = authzService.can(ctx, 'manage', 'backups').allowed;
+        const canRestore = authzService.can(ctx, 'restore', 'backups').allowed;
         return sendHtml(
           200,
           renderBackupDisasterRecoveryWorkspaceView({
@@ -10645,7 +10759,8 @@ self.addEventListener('fetch', (event) => {
                 backupId: String(body.backupId || ''),
                 incidentCategory: String(body.incidentCategory || '') as any,
                 incidentSummary: String(body.incidentSummary || ''),
-                confirmationPhrase: String(body.confirmationPhrase || '')
+                confirmationPhrase: String(body.confirmationPhrase || ''),
+                approvalRequestId: String(body.approvalRequestId || '')
               },
               authCtx
             );
@@ -10977,10 +11092,10 @@ self.addEventListener('fetch', (event) => {
           const context = authService.getAuthContext(token);
           if (!context) return sendJson(401, { error: 'UNAUTHORIZED: Invalid session' });
           const body = await readBody();
-          const rateRecord = marketReadinessService.setExchangeRate(body, context.party.partyId);
+          const rateRecord = marketReadinessService.setExchangeRate(body, context);
           return sendJson(201, { success: true, rateRecord });
         } catch (err: any) {
-          const status = err.message.includes('Authentication') || err.message.includes('UNAUTHORIZED') ? 401 : 400;
+          const status = err.message.includes('Access Denied') ? 403 : err.message.includes('Authentication') || err.message.includes('UNAUTHORIZED') ? 401 : 400;
           return sendJson(status, { success: false, error: err.message });
         }
       }
@@ -11041,10 +11156,10 @@ self.addEventListener('fetch', (event) => {
           const context = authService.getAuthContext(token);
           if (!context) return sendJson(401, { error: 'UNAUTHORIZED: Invalid session' });
           const body = await readBody();
-          const def = marketReadinessService.registerPackagingDefinition(body, context.party.partyId);
+          const def = marketReadinessService.registerPackagingDefinition(body, context);
           return sendJson(201, { success: true, packagingDefinition: def });
         } catch (err: any) {
-          const status = err.message.includes('Authentication') || err.message.includes('UNAUTHORIZED') ? 401 : 400;
+          const status = err.message.includes('Access Denied') ? 403 : err.message.includes('Authentication') || err.message.includes('UNAUTHORIZED') ? 401 : 400;
           return sendJson(status, { success: false, error: err.message });
         }
       }
@@ -11070,10 +11185,10 @@ self.addEventListener('fetch', (event) => {
           const context = authService.getAuthContext(token);
           if (!context) return sendJson(401, { error: 'UNAUTHORIZED: Invalid session' });
           const body = await readBody();
-          const config = marketReadinessService.setRegionalConfig(body, context.party.partyId);
+          const config = marketReadinessService.setRegionalConfig(body, context);
           return sendJson(200, { success: true, config });
         } catch (err: any) {
-          const status = err.message.includes('Authentication') || err.message.includes('UNAUTHORIZED') ? 401 : 400;
+          const status = err.message.includes('Access Denied') ? 403 : err.message.includes('Authentication') || err.message.includes('UNAUTHORIZED') ? 401 : 400;
           return sendJson(status, { success: false, error: err.message });
         }
       }

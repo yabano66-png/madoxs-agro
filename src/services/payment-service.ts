@@ -91,7 +91,9 @@ export class PaymentService {
     resource: ResourceCode = 'payments',
     targetPartyId?: string
   ): void {
-    if (!auth) return;
+    if (!auth || !auth.user) {
+      throw new Error('Access Denied: Authentication required for payment operations.');
+    }
     const effectiveTargetPartyId = targetPartyId || auth.user.partyId;
     const effectiveOrgId = auth.organization?.organizationId || (auth as any).activeOrganizationId || (auth.user as any).organizationId;
     this.authService.enforce(
@@ -179,8 +181,16 @@ export class PaymentService {
       }
     }
 
-    // 3. Provider Resolution
-    const providerCode = input.provider || this.providerRegistry.getDefaultProviderName();
+    // 3. Provider Resolution — prefer explicit provider, else platform-configured preferred provider.
+    const configuredPreferredProvider = this.repository.getEffectiveConfigValue<string>(
+      'integrations.preferred_payment_provider',
+      {
+        organizationId: targetOrder?.organizationId,
+        projectId: targetOrder?.projectId
+      },
+      this.providerRegistry.getDefaultProviderName()
+    );
+    const providerCode = input.provider || configuredPreferredProvider || this.providerRegistry.getDefaultProviderName();
     const adapter = this.providerRegistry.getAdapter(providerCode);
 
     // 4. Reference Generation
@@ -351,6 +361,24 @@ export class PaymentService {
     order?: Order;
     reconciliation?: PaymentReconciliationRecord;
   }> {
+    return this.verifyPaymentInternal(reference, auth, false);
+  }
+
+  /**
+   * Internal verification engine. User-facing calls always enforce authentication and
+   * party ownership; only the HMAC-verified provider webhook path may set
+   * `systemVerifiedWebhook = true`.
+   */
+  private async verifyPaymentInternal(
+    reference: string,
+    auth: AuthContext | undefined,
+    systemVerifiedWebhook: boolean
+  ): Promise<{
+    transaction: PaymentTransaction;
+    intent: PaymentIntent;
+    order?: Order;
+    reconciliation?: PaymentReconciliationRecord;
+  }> {
     let intent = this.repository.getPaymentIntentByReference(reference);
     if (!intent) {
       // Try by providerReference
@@ -361,32 +389,34 @@ export class PaymentService {
       throw new Error(`Payment intent with reference '${reference}' not found.`);
     }
 
-    const isSelfWalletFunding =
-      (intent.purpose === 'WALLET_FUNDING' || (intent as any).paymentPurpose === 'WALLET_FUNDING') &&
-      auth &&
-      (
-        intent.payerPartyId === auth.user.partyId ||
-        intent.payerPartyId === (auth as any).activeOrganizationId ||
-        intent.payerPartyId === auth.organization?.organizationId ||
-        intent.payerPartyId === auth.organization?.partyId ||
-        intent.payerPartyId === (auth.user as any).organizationId
-      );
+    if (!systemVerifiedWebhook) {
+      const isSelfWalletFunding =
+        (intent.purpose === 'WALLET_FUNDING' || (intent as any).paymentPurpose === 'WALLET_FUNDING') &&
+        auth &&
+        (
+          intent.payerPartyId === auth.user.partyId ||
+          intent.payerPartyId === (auth as any).activeOrganizationId ||
+          intent.payerPartyId === auth.organization?.organizationId ||
+          intent.payerPartyId === auth.organization?.partyId ||
+          intent.payerPartyId === (auth.user as any).organizationId
+        );
 
-    if (!isSelfWalletFunding) {
-      this.checkPermission(auth, 'read', 'payments', intent.payerPartyId);
-    }
+      if (!isSelfWalletFunding) {
+        this.checkPermission(auth, 'read', 'payments', intent.payerPartyId);
+      }
 
-    // Party isolation: Non-admin users can only verify payments for themselves or their own organization
-    if (auth && !auth.roles.includes('MADOX_ADMIN')) {
-      const isSelf = intent.payerPartyId === auth.user.partyId;
-      const isOwnOrg = (
-        intent.payerPartyId === auth.organization?.partyId ||
-        intent.payerPartyId === auth.organization?.organizationId ||
-        intent.payerPartyId === (auth.user as any).organizationId ||
-        intent.payerPartyId === (auth as any).activeOrganizationId
-      );
-      if (intent.payerPartyId && !isSelf && !isOwnOrg) {
-        throw new Error(`Access Denied: You cannot inspect or verify payments belonging to another party.`);
+      // Party isolation: Non-admin users can only verify payments for themselves or their own organization
+      if (auth && !auth.roles.includes('MADOX_ADMIN')) {
+        const isSelf = intent.payerPartyId === auth.user.partyId;
+        const isOwnOrg = (
+          intent.payerPartyId === auth.organization?.partyId ||
+          intent.payerPartyId === auth.organization?.organizationId ||
+          intent.payerPartyId === (auth.user as any).organizationId ||
+          intent.payerPartyId === (auth as any).activeOrganizationId
+        );
+        if (intent.payerPartyId && !isSelf && !isOwnOrg) {
+          throw new Error(`Access Denied: You cannot inspect or verify payments belonging to another party.`);
+        }
       }
     }
 
@@ -709,7 +739,11 @@ export class PaymentService {
             );
 
           if (matchingIntent) {
-            await this.verifyPayment(matchingIntent.intentReference || (matchingIntent as any).paymentReference);
+            await this.verifyPaymentInternal(
+              matchingIntent.intentReference || (matchingIntent as any).paymentReference,
+              undefined,
+              true
+            );
           }
         }
       }
@@ -889,7 +923,32 @@ export class PaymentService {
   // 7. RECONCILIATION & RESOLUTION
   // ============================================================
 
-  public listReconciliations(filter?: { status?: string; transactionId?: string }): PaymentReconciliationRecord[] {
+  private isGlobalFinanceViewer(auth: AuthContext | undefined): boolean {
+    return !!auth && Array.isArray(auth.roles) && auth.roles.some(r =>
+      ['MADOX_ADMIN', 'FINANCIER', 'CUSTOMER_CARE', 'COMPLIANCE_OFFICER'].includes(r)
+    );
+  }
+
+  private callerPartyIds(auth: AuthContext | undefined): Set<string> {
+    const ids = new Set<string>();
+    if (!auth) return ids;
+    if (auth.user?.partyId) ids.add(auth.user.partyId);
+    if ((auth.party as any)?.partyId) ids.add((auth.party as any).partyId);
+    if (auth.organization?.organizationId) ids.add(auth.organization.organizationId);
+    if ((auth.organization as any)?.partyId) ids.add((auth.organization as any).partyId);
+    if ((auth as any).activeOrganizationId) ids.add((auth as any).activeOrganizationId);
+    if ((auth.user as any)?.organizationId) ids.add((auth.user as any).organizationId);
+    return ids;
+  }
+
+  public listReconciliations(
+    filter?: { status?: string; transactionId?: string },
+    auth?: AuthContext
+  ): PaymentReconciliationRecord[] {
+    this.checkPermission(auth, 'read', 'payments');
+    if (!this.isGlobalFinanceViewer(auth)) {
+      throw new Error('Access Denied: Finance reconciliation records are restricted to finance and compliance roles.');
+    }
     return this.repository.listPaymentReconciliations(filter);
   }
 
@@ -925,24 +984,68 @@ export class PaymentService {
     return this.repository.getPaymentIntentByReference(reference);
   }
 
-  public listPaymentIntents(filter?: { buyerPartyId?: string; orderId?: string; status?: string }): PaymentIntent[] {
-    return this.repository.listPaymentIntents(filter);
+  public listPaymentIntents(
+    filter?: { buyerPartyId?: string; orderId?: string; status?: string },
+    auth?: AuthContext
+  ): PaymentIntent[] {
+    this.checkPermission(auth, 'read', 'payments');
+    const intents = this.repository.listPaymentIntents(filter);
+    if (this.isGlobalFinanceViewer(auth)) return intents;
+    const mine = this.callerPartyIds(auth);
+    return intents.filter(i =>
+      mine.has(i.payerPartyId) || mine.has(i.payeePartyId) || mine.has((i as any).buyerPartyId)
+    );
   }
 
-  public getPaymentTransaction(txId: string): PaymentTransaction | undefined {
-    return this.repository.getPaymentTransaction(txId);
+  public getPaymentTransaction(txId: string, auth?: AuthContext): PaymentTransaction | undefined {
+    this.checkPermission(auth, 'read', 'payments');
+    const tx = this.repository.getPaymentTransaction(txId);
+    if (!tx || this.isGlobalFinanceViewer(auth)) return tx;
+    const mine = this.callerPartyIds(auth);
+    const ownedDirectly = mine.has(tx.payerPartyId) || mine.has(tx.payeePartyId);
+    if (ownedDirectly) return tx;
+    // Allow if the underlying intent belongs to the caller (e.g. organization-level buyer).
+    const intent = tx.intentId ? this.repository.getPaymentIntent(tx.intentId) : undefined;
+    if (intent && (mine.has(intent.payerPartyId) || mine.has(intent.payeePartyId) || mine.has((intent as any).buyerPartyId))) {
+      return tx;
+    }
+    throw new Error('Access Denied: You cannot view a payment transaction belonging to another party.');
   }
 
   public getPaymentTransactionByReference(reference: string): PaymentTransaction | undefined {
     return this.repository.getPaymentTransactionByReference(reference);
   }
 
-  public listPaymentTransactions(filter?: { intentId?: string; orderId?: string; status?: string; provider?: string }): PaymentTransaction[] {
-    return this.repository.listPaymentTransactions(filter);
+  public listPaymentTransactions(
+    filter?: { intentId?: string; orderId?: string; status?: string; provider?: string },
+    auth?: AuthContext
+  ): PaymentTransaction[] {
+    this.checkPermission(auth, 'read', 'payments');
+    const transactions = this.repository.listPaymentTransactions(filter);
+    if (this.isGlobalFinanceViewer(auth)) return transactions;
+    const mine = this.callerPartyIds(auth);
+    const ownIntents = new Set(
+      this.repository.listPaymentIntents().filter(i =>
+        mine.has(i.payerPartyId) || mine.has(i.payeePartyId) || mine.has((i as any).buyerPartyId)
+      ).map(i => i.intentId)
+    );
+    return transactions.filter(t =>
+      mine.has(t.payerPartyId) || mine.has(t.payeePartyId) || (t.intentId && ownIntents.has(t.intentId))
+    );
   }
 
-  public listPaymentRefunds(filter?: { transactionId?: string; intentId?: string; status?: string }): PaymentRefund[] {
-    return this.repository.listPaymentRefunds(filter);
+  public listPaymentRefunds(
+    filter?: { transactionId?: string; intentId?: string; status?: string },
+    auth?: AuthContext
+  ): PaymentRefund[] {
+    this.checkPermission(auth, 'read', 'payments');
+    const refunds = this.repository.listPaymentRefunds(filter);
+    if (this.isGlobalFinanceViewer(auth)) return refunds;
+    const mine = this.callerPartyIds(auth);
+    const ownTxIds = new Set(
+      this.listPaymentTransactions(undefined, auth).map(t => t.transactionId)
+    );
+    return refunds.filter(r => ownTxIds.has(r.transactionId));
   }
 
   public async checkProviderHealth(providerCode?: string): Promise<ProviderHealth> {
@@ -953,9 +1056,7 @@ export class PaymentService {
   public async getPaymentDashboardData(auth?: AuthContext): Promise<PaymentDashboardData> {
     this.checkPermission(auth, 'read', 'payments');
 
-    const isGlobalFinanceViewer = !auth || (Array.isArray(auth.roles) && auth.roles.some(r =>
-      ['MADOX_ADMIN', 'FINANCIER', 'CUSTOMER_CARE', 'COMPLIANCE_OFFICER'].includes(r)
-    ));
+    const isGlobalFinanceViewer = this.isGlobalFinanceViewer(auth);
     const callerPartyId = auth?.party?.partyId || (auth as any)?.partyId || auth?.user?.partyId;
 
     const rawIntents = this.repository.listPaymentIntents();

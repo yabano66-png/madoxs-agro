@@ -19,6 +19,7 @@ import type { AuthContext } from '../src/types/auth-profile-dashboard.ts';
 import type { Order, PaymentIntent, PaymentTransaction } from '../src/types/entities.ts';
 
 describe('MATIP Module 27 — Madox Payment Architecture System', { concurrency: 1 }, () => {
+  const TEST_WEBHOOK_SECRET = 'payment_test_sandbox_webhook_secret_2026';
   let repo: MatipRepository;
   let authzService: AuthorizationService;
   let orderService: OrderService;
@@ -42,6 +43,7 @@ describe('MATIP Module 27 — Madox Payment Architecture System', { concurrency:
     authzService = new AuthorizationService(repo);
     orderService = new OrderService(repo);
     providerRegistry = PaymentProviderRegistry.getInstance();
+    providerRegistry.registerAdapter(new MadoxSandboxPaymentAdapter(TEST_WEBHOOK_SECRET));
     paymentService = new PaymentService(repo, providerRegistry);
 
     const now = new Date().toISOString();
@@ -183,7 +185,7 @@ describe('MATIP Module 27 — Madox Payment Architecture System', { concurrency:
     return new Promise((resolve, reject) => {
       const url = new URL(path, baseUrl);
       const reqHeaders: Record<string, string> = { ...headers };
-      if (!reqHeaders['Cookie'] && !reqHeaders['cookie']) {
+      if (!('Cookie' in reqHeaders) && !('cookie' in reqHeaders)) {
         reqHeaders['Cookie'] = 'matip_session=tok_buyer';
       }
       let payload = '';
@@ -471,8 +473,8 @@ describe('MATIP Module 27 — Madox Payment Architecture System', { concurrency:
       const checkOrder = repo.getOrder(mismatchOrderId);
       assert.strictEqual(checkOrder?.paymentStatus, 'PENDING');
     } finally {
-      // Always restore standard sandbox adapter
-      providerRegistry.registerAdapter(new MadoxSandboxPaymentAdapter());
+      // Always restore standard sandbox adapter with configured test webhook secret
+      providerRegistry.registerAdapter(new MadoxSandboxPaymentAdapter(TEST_WEBHOOK_SECRET));
     }
   });
 
@@ -523,8 +525,7 @@ describe('MATIP Module 27 — Madox Payment Architecture System', { concurrency:
       }
     };
     const rawPayload = JSON.stringify(eventPayload);
-    const validSecret = 'sandbox_whsec_madox_agri_2026_key';
-    const validSignature = crypto.createHmac('sha256', validSecret).update(rawPayload).digest('hex');
+    const validSignature = crypto.createHmac('sha256', TEST_WEBHOOK_SECRET).update(rawPayload).digest('hex');
 
     const webhookResult = await paymentService.handleInboundWebhook(
       rawPayload,
@@ -542,6 +543,14 @@ describe('MATIP Module 27 — Madox Payment Architecture System', { concurrency:
   test('15. Webhook Security: Rejects forged webhook payload with invalid signature', async () => {
     const rawPayload = JSON.stringify({ event: 'payment.success', data: { id: 'evt_hacker_01' } });
     const forgedSignature = '1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef';
+
+    // Missing signature must be rejected before any payload processing
+    await assert.rejects(
+      async () => {
+        await paymentService.handleInboundWebhook(rawPayload, {});
+      },
+      /Missing webhook signature/
+    );
 
     await assert.rejects(
       async () => {
@@ -563,8 +572,7 @@ describe('MATIP Module 27 — Madox Payment Architecture System', { concurrency:
         amount: 1045000
       }
     });
-    const validSecret = 'sandbox_whsec_madox_agri_2026_key';
-    const validSignature = crypto.createHmac('sha256', validSecret).update(rawPayload).digest('hex');
+    const validSignature = crypto.createHmac('sha256', TEST_WEBHOOK_SECRET).update(rawPayload).digest('hex');
 
     const replayResult = await paymentService.handleInboundWebhook(
       rawPayload,
@@ -670,7 +678,7 @@ describe('MATIP Module 27 — Madox Payment Architecture System', { concurrency:
   // ============================================================
 
   test('21. Reconciliation: Admin can query flagged discrepancies and record formal resolution', async () => {
-    const flagged = paymentService.listReconciliations();
+    const flagged = paymentService.listReconciliations(undefined, adminContext);
     assert.ok(flagged.length > 0, 'Should have flagged reconciliation from test 13');
 
     const targetRec = flagged[0];
@@ -715,7 +723,17 @@ describe('MATIP Module 27 — Madox Payment Architecture System', { concurrency:
   });
 
   test('24. REST API: GET /api/v1/payments/health returns provider status', async () => {
-    const res = await makeRequest('GET', '/api/v1/payments/health?provider=MADOX_SANDBOX');
+    const unauthRes = await makeRequest('GET', '/api/v1/payments/health?provider=MADOX_SANDBOX', undefined, {
+      Cookie: ''
+    });
+    assert.strictEqual(unauthRes.status, 401);
+
+    const nonFinanceRes = await makeRequest('GET', '/api/v1/payments/health?provider=MADOX_SANDBOX');
+    assert.strictEqual(nonFinanceRes.status, 403);
+
+    const res = await makeRequest('GET', '/api/v1/payments/health?provider=MADOX_SANDBOX', undefined, {
+      Cookie: 'matip_session=tok_admin'
+    });
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.health.status, 'ACTIVE');
   });
@@ -758,7 +776,7 @@ describe('MATIP Module 27 — Madox Payment Architecture System', { concurrency:
   });
 
   test('26. REST API: POST /api/v1/payments/initialize returns multi-rail checkout data over HTTP', async () => {
-    const intent = (await paymentService.listPaymentIntents({ orderId: 'ord_pay_http_001' }))[0];
+    const intent = (await paymentService.listPaymentIntents({ orderId: 'ord_pay_http_001' }, buyerContext))[0];
     assert.ok(intent);
 
     const res = await makeRequest('POST', '/api/v1/payments/initialize', {
@@ -772,7 +790,7 @@ describe('MATIP Module 27 — Madox Payment Architecture System', { concurrency:
   });
 
   test('27. REST API: GET /api/v1/payments/verify/:reference verifies settlement over HTTP', async () => {
-    const intent = (await paymentService.listPaymentIntents({ orderId: 'ord_pay_http_001' }))[0];
+    const intent = (await paymentService.listPaymentIntents({ orderId: 'ord_pay_http_001' }, buyerContext))[0];
     assert.ok(intent);
     const ref = intent.intentReference || (intent as any).paymentReference;
 
@@ -796,8 +814,7 @@ describe('MATIP Module 27 — Madox Payment Architecture System', { concurrency:
       }
     };
     const rawPayload = JSON.stringify(eventPayload);
-    const validSecret = 'sandbox_whsec_madox_agri_2026_key';
-    const validSignature = crypto.createHmac('sha256', validSecret).update(rawPayload).digest('hex');
+    const validSignature = crypto.createHmac('sha256', TEST_WEBHOOK_SECRET).update(rawPayload).digest('hex');
 
     const res = await makeRequest('POST', '/api/v1/payments/webhook', rawPayload, {
       'x-madox-signature': validSignature

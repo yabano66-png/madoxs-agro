@@ -81,20 +81,24 @@ test('Farmer vs Buyer Personal Accounts, Login Credentials & TR3 Vendor Applicat
     assert.notEqual(loginRes.redirectUrl, '/vendor-workspace', 'Farmer must NOT be routed to Vendor Workspace');
   });
 
-  await t.test('2. Farmer also successfully logs in with fallback RolePassword2026!', () => {
-    const loginRes = authService.login('farmer@madox.com', 'RolePassword2026!');
-    assert.ok(loginRes.token);
-    assert.equal(loginRes.redirectUrl, '/marketplace');
+  await t.test('2. Farmer cannot log in with retired fallback RolePassword2026!', () => {
+    assert.throws(
+      () => authService.login('farmer@madox.com', 'RolePassword2026!'),
+      /Invalid email or password/,
+      'Removed fallback credential must not authenticate a farmer'
+    );
   });
 
-  await t.test('3. Buyer logs in successfully with RolePassword2026! and BuyerPassword2026!', () => {
+  await t.test('3. Buyer logs in with registered RolePassword2026! and retired fallback BuyerPassword2026! is rejected', () => {
     const res1 = authService.login('buyer@madox.com', 'RolePassword2026!');
     assert.ok(res1.token);
     assert.equal(res1.redirectUrl, '/marketplace');
 
-    const res2 = authService.login('buyer@madox.com', 'BuyerPassword2026!');
-    assert.ok(res2.token);
-    assert.equal(res2.redirectUrl, '/marketplace');
+    assert.throws(
+      () => authService.login('buyer@madox.com', 'BuyerPassword2026!'),
+      /Invalid email or password/,
+      'Removed buyer fallback credential must not authenticate'
+    );
   });
 
   await t.test('4. Vendor logs in and redirects to Vendor Workspace', () => {

@@ -83,7 +83,12 @@ export interface ExecuteProductionRecoveryInput {
   incidentCategory: DisasterScenarioCode;
   incidentSummary: string;
   confirmationPhrase: string;
-  approvedByUserId?: string;
+  /**
+   * Independent, pre-approved ApprovalRequest ID (requestType OTHER, linkedEntityTable 'BackupRecord',
+   * linkedEntityId = backupId, approved by a different administrator than the requester).
+   * An approved request is mandatory for dual-control production recovery.
+   */
+  approvalRequestId: string;
   nowIso?: string;
 }
 
@@ -895,7 +900,7 @@ export class BackupDisasterRecoveryService {
         const baselineDiscrepancyCount =
           snapshot.sections?.FINANCIAL_PAYMENTS_SETTLEMENTS?.financialDiscrepancies?.length || 0;
         const sandboxSettlementSvc = new SettlementReconciliationService(sandboxRepo);
-        const reconRes = sandboxSettlementSvc.runReconciliationJob();
+        const reconRes = sandboxSettlementSvc.runReconciliationJob(authContext as any);
         checks.postRestoreReconciliationZeroNewDiscrepancies =
           reconRes.summary.ledgerBalanced &&
           reconRes.summary.totalDiscrepancies <= baselineDiscrepancyCount;
@@ -1006,11 +1011,54 @@ export class BackupDisasterRecoveryService {
       );
     }
 
-    if (!input.incidentSummary || input.incidentSummary.trim().length < 10) {
+    if (input.incidentSummary.trim().length < 10) {
       throw new Error(
         'VALIDATION_ERROR: A detailed incidentSummary (minimum 10 characters) is required to initiate recovery.'
       );
     }
+
+    // Dual-control gate: require an independently approved ApprovalRequest bound to this backup.
+    // The initiator can never self-approve; the approver can never be the executor.
+    if (!input.approvalRequestId || !String(input.approvalRequestId).trim()) {
+      throw new Error(
+        'SAFETY_LOCK_REJECTED: Production recovery requires an independently approved approvalRequestId (dual control).'
+      );
+    }
+    const approvalRequest = this.repo.getApprovalRequest(String(input.approvalRequestId).trim());
+    if (!approvalRequest) {
+      throw new Error(`SAFETY_LOCK_REJECTED: Approval request '${input.approvalRequestId}' was not found.`);
+    }
+    if (
+      approvalRequest.linkedEntityTable !== 'BackupRecord' ||
+      approvalRequest.linkedEntityId !== input.backupId
+    ) {
+      throw new Error(
+        'SAFETY_LOCK_REJECTED: Approval request is not bound to the backup being restored.'
+      );
+    }
+    if (approvalRequest.status !== 'APPROVED' || !approvalRequest.decidedByPartyId) {
+      throw new Error(
+        'SAFETY_LOCK_REJECTED: Recovery approval request must be in APPROVED status before execution.'
+      );
+    }
+    if (approvalRequest.requestingPartyId === approvalRequest.decidedByPartyId) {
+      throw new Error(
+        'SAFETY_LOCK_REJECTED: Self-approval detected on recovery approval request; independent approval is required.'
+      );
+    }
+    if (approvalRequest.decidedByPartyId === authContext.partyId) {
+      throw new Error(
+        'SAFETY_LOCK_REJECTED: The approver of a recovery request cannot also execute the recovery.'
+      );
+    }
+    if (approvalRequest.requestingPartyId !== authContext.partyId) {
+      throw new Error(
+        'SAFETY_LOCK_REJECTED: Only the administrator who requested the recovery may execute it.'
+      );
+    }
+    // Resolve the approver's user id from the authoritative approval record (never from client input).
+    const approverUser = this.repo.getUserByPartyId(approvalRequest.decidedByPartyId);
+    const approvedByUserId = approverUser?.userId || approvalRequest.decidedByPartyId;
 
     const expectedPhrase = `RESTORE-CONFIRMED:${record.backupCode}`;
     if (input.confirmationPhrase !== expectedPhrase) {
@@ -1084,7 +1132,8 @@ export class BackupDisasterRecoveryService {
       incidentCategory: input.incidentCategory,
       incidentSummary: input.incidentSummary.trim(),
       initiatedByUserId: authContext.userId,
-      approvedByUserId: input.approvedByUserId || authContext.userId,
+      approvedByUserId,
+      approvalRequestId: approvalRequest.requestId,
       confirmationPhraseVerified: true,
       preRestoreSafetyBackupId: safetyBackup.backupId,
       status: 'COMPLETED',

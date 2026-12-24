@@ -707,12 +707,19 @@ export class NotificationCommunicationService {
     }
   }
 
-  public dispatchNotification(input: DispatchNotificationInput & Record<string, any>, _authContext?: any): {
+  public dispatchNotification(input: DispatchNotificationInput & Record<string, any>, authContext?: any): {
     notification?: NotificationRecord;
     deliveryLogs: NotificationDeliveryLog[];
     deduplicated: boolean;
     suppressedByPreferences: boolean;
   } {
+    // SECURITY: When invoked with a caller context, enforce dispatch authorization (never ignore it).
+    if (authContext) {
+      const roles: string[] = authContext.roles || authContext.user?.roles || [];
+      if (!roles.some(r => ['MADOX_ADMIN', 'CUSTOMER_CARE'].includes(r))) {
+        throw new Error('Access Denied: Only authorized administrators or customer care may dispatch notifications.');
+      }
+    }
     if (!input.recipientPartyId) {
       throw new Error('Recipient partyId is required to dispatch a notification.');
     }

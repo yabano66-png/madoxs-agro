@@ -772,29 +772,53 @@ export class ComplianceApprovalService {
     return request;
   }
 
+  private assertAuthenticated(ctx: { userId: string; partyId: string; roles: string[] }): void {
+    if (!ctx.userId && !ctx.partyId && ctx.roles.length === 0) {
+      throw new Error('Unauthorized: Authentication context is required for approval operations.');
+    }
+  }
+
+  private canViewRequest(req: ApprovalRequest, ctx: { userId: string; partyId: string; roles: string[] }): boolean {
+    if (ctx.roles.includes('MADOX_ADMIN')) return true;
+    if (req.requestingPartyId && req.requestingPartyId === ctx.partyId) return true;
+    if (req.assignedApproverPartyId && req.assignedApproverPartyId === ctx.partyId) return true;
+    if (req.assignedApproverRole && ctx.roles.includes(req.assignedApproverRole as any)) return true;
+    if (req.reviewHistory?.some(h => h.actorPartyId && h.actorPartyId === ctx.partyId)) return true;
+    return false;
+  }
+
   public getApprovalRequest(requestId: string, authContext: any): ApprovalRequest {
+    const ctx = this.extractContext(authContext);
+    this.assertAuthenticated(ctx);
     const req = this.repo.getApprovalRequest(requestId);
     if (!req) throw new Error(`Approval request '${requestId}' not found.`);
+    if (!this.canViewRequest(req, ctx)) {
+      throw new Error('Access Denied: You are not authorized to view this approval request.');
+    }
     return req;
   }
 
   public listApprovalRequests(filter: ApprovalFilterOptions, authContext: any): ApprovalRequest[] {
     const ctx = this.extractContext(authContext);
-    let requests = this.repo.getAllApprovalRequests();
+    this.assertAuthenticated(ctx);
+    let requests = this.repo.getAllApprovalRequests().filter(r => this.canViewRequest(r, ctx));
 
-    // Tab-based queue filters
+    // Tab-based queue filters (every tab remains scoped to requests the caller may view)
     if (filter.tab === 'my-requests') {
       requests = requests.filter(r => r.requestingPartyId === ctx.partyId);
     } else if (filter.tab === 'pending') {
       requests = requests.filter(r => {
         if (!['SUBMITTED', 'UNDER_REVIEW'].includes(r.status)) return false;
+        // Explicit assignment is binding: only the assigned party may action the pending request.
+        if (r.assignedApproverPartyId && r.assignedApproverPartyId !== ctx.partyId) return false;
+        // Anti-self-approval: a requester never sees their own request in an actionable queue.
+        if (r.requestingPartyId === ctx.partyId) return false;
+        // Administrators retain oversight of pending requests that are not explicitly assigned to someone else.
         if (ctx.roles.includes('MADOX_ADMIN')) return true;
         // User holds the assigned role
-        if (r.assignedApproverRole && ctx.roles.includes(r.assignedApproverRole as any)) {
-          // Check anti-self-approval rule
-          return r.requestingPartyId !== ctx.partyId;
-        }
-        return false;
+        if (r.assignedApproverRole && ctx.roles.includes(r.assignedApproverRole as any)) return true;
+        // Unassigned-role requests are actionable by the explicit assignee only
+        return !!r.assignedApproverPartyId && r.assignedApproverPartyId === ctx.partyId;
       });
     } else if (filter.tab === 'rejected') {
       requests = requests.filter(r => ['REJECTED', 'RETURNED_FOR_CORRECTION'].includes(r.status));
@@ -854,6 +878,7 @@ export class ComplianceApprovalService {
     authContext: any
   ): ApprovalRequest {
     const ctx = this.extractContext(authContext);
+    this.assertAuthenticated(ctx);
     const req = this.repo.getApprovalRequest(requestId);
     if (!req) throw new Error(`Approval request '${requestId}' not found.`);
 
@@ -861,13 +886,18 @@ export class ComplianceApprovalService {
       throw new Error(`Invalid state transition: Cannot decide on request with status '${req.status}'.`);
     }
 
-    // 1. Anti-Self-Approval Enforcement
+    // 1. Anti-Self-Approval Enforcement (no exemption, including administrators)
     const rule = this.repo.getApprovalRule(req.requestType, req.organizationId, req.projectId);
     const currentStepDef = rule?.steps[req.currentStepIndex - 1];
 
     const disallowSelf = currentStepDef?.disallowSelfApproval !== false;
-    if (disallowSelf && req.requestingPartyId === ctx.partyId && !ctx.roles.includes('MADOX_ADMIN')) {
+    if (disallowSelf && req.requestingPartyId && req.requestingPartyId === ctx.partyId) {
       throw new Error('Self-approval violation: You are not permitted to approve or reject your own request.');
+    }
+
+    // 2. Explicit assignee enforcement
+    if (req.assignedApproverPartyId && req.assignedApproverPartyId !== ctx.partyId) {
+      throw new Error('Unauthorized: This approval request is assigned to a different approver.');
     }
 
     // 2. Role Enforcement

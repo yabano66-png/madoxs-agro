@@ -812,6 +812,7 @@ export interface InventoryDashboardData {
   totalValuationNgn: number;
   activeLotCount: number;
   activeWarehouseCount: number;
+  preferredWeightUnit: string;
   agingSummary: InventoryAgingAnalysis;
   positions: InventoryPosition[];
   recentMovements: InventoryLedgerEntry[];
@@ -935,6 +936,7 @@ export interface StockAdjustment {
   status: StockAdjustmentStatus;
   cycleCountId?: string;
   workflowInstanceId?: string;
+  requiresDualControl?: boolean;
   requestedByUserId: string;
   decidedByUserId?: string;
   decisionReason?: string;
@@ -1661,6 +1663,7 @@ export interface OrderDashboardData {
   totalGrossMerchandiseValueNgn: number;
   averageOrderCycleTimeHours: number;
   onTimeDeliveryRatePct: number;
+  preferredWeightUnit: string;
   recentOrders: Order[];
 }
 

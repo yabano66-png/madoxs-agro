@@ -11,6 +11,7 @@ describe('MATIP REST API Server Endpoints', () => {
   const treasuryId = 'pty_treasury';
   const farmerId = 'pty_api_farmer';
   const aggId = 'pty_api_agg';
+  const adminToken = 'tok_api_admin_wh';
 
   before(async () => {
     // Seed parties
@@ -65,6 +66,30 @@ describe('MATIP REST API Server Endpoints', () => {
       updatedAt: new Date().toISOString()
     });
 
+    // Seed an authenticated platform administrator session for protected endpoints.
+    repo.saveUser({
+      userId: 'usr_api_wh_admin',
+      personId: 'per_wh_admin',
+      partyId: treasuryId,
+      email: 'admin.wh@madox.com',
+      passwordHash: 'hash',
+      isActive: true,
+      roles: ['MADOX_ADMIN'],
+      accountStatus: 'ACTIVE',
+      isEmailVerified: true,
+      isPhoneVerified: true,
+      createdAt: new Date().toISOString()
+    } as any);
+    repo.saveSession({
+      token: adminToken,
+      userId: 'usr_api_wh_admin',
+      partyId: treasuryId,
+      roles: ['MADOX_ADMIN'],
+      createdAt: new Date().toISOString(),
+      lastActivityAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 86400000).toISOString()
+    });
+
     server = createServer(repo, treasuryId);
     await new Promise<void>((resolve) => {
       server.listen(0, () => {
@@ -91,9 +116,19 @@ describe('MATIP REST API Server Endpoints', () => {
   });
 
   it('POST /api/v1/procurement/tickets should intake ticket and run ACE', async () => {
-    const res = await fetch(`${baseUrl}/api/v1/procurement/tickets`, {
+    const unauthenticatedRes = await fetch(`${baseUrl}/api/v1/procurement/tickets`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    });
+    assert.strictEqual(unauthenticatedRes.status, 401);
+
+    const res = await fetch(`${baseUrl}/api/v1/procurement/tickets`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${adminToken}`
+      },
       body: JSON.stringify({
         farmerPartyId: farmerId,
         aggregatorPartyId: aggId,
@@ -124,29 +159,6 @@ describe('MATIP REST API Server Endpoints', () => {
   });
 
   it('Module 22 — Warehouse API endpoints should create facility, receive goods, and report inventory', async () => {
-    // Seed admin user & session token
-    const adminToken = 'tok_api_admin_wh';
-    repo.saveUser({
-      userId: 'usr_api_wh_admin',
-      personId: 'per_wh_admin',
-      partyId: treasuryId,
-      email: 'admin.wh@madox.com',
-      passwordHash: 'hash',
-      isActive: true,
-      roles: ['MADOX_ADMIN'],
-      createdAt: new Date().toISOString()
-    } as any);
-
-    repo.saveSession({
-      token: adminToken,
-      userId: 'usr_api_wh_admin',
-      partyId: treasuryId,
-      roles: ['MADOX_ADMIN'],
-      createdAt: new Date().toISOString(),
-      lastActivityAt: new Date().toISOString(),
-      expiresAt: new Date(Date.now() + 86400000).toISOString()
-    });
-
     // 1. POST /api/v1/warehouses
     const createWhRes = await fetch(`${baseUrl}/api/v1/warehouses`, {
       method: 'POST',
@@ -258,9 +270,24 @@ describe('MATIP REST API Server Endpoints', () => {
     const regData = await regRes.json() as any;
     assert.strictEqual(regData.success, true);
     assert.strictEqual(regData.user.accountType, 'FARMER');
+    assert.strictEqual(regData.verificationRequired, true);
+    assert.strictEqual(regData.devOtpCode, undefined, 'Registration must not leak the OTP code');
+    assert.strictEqual((regData.user as any).passwordHash, undefined);
+    assert.strictEqual((regData.user as any).salt, undefined);
 
     const farmerUid = regData.user.userId;
-    const otpCode = regData.devOtpCode || '111111';
+    // Read the legitimately dispatched OTP from the server-side repository in this test harness.
+    const issuedOtp = repo.getActiveOtpForUser(farmerUid);
+    assert.ok(issuedOtp, 'An active OTP should be dispatched on registration');
+    const otpCode = issuedOtp.code;
+
+    // A guessed demo OTP must be rejected and must not verify the account.
+    const badOtpRes = await fetch(`${baseUrl}/api/v1/auth/verify-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: farmerUid, code: otpCode === '111111' ? '000000' : '111111' })
+    });
+    assert.notStrictEqual(badOtpRes.status, 200);
 
     // 2. Verify OTP
     const otpRes = await fetch(`${baseUrl}/api/v1/auth/verify-otp`, {
@@ -326,18 +353,7 @@ describe('MATIP REST API Server Endpoints', () => {
     assert.strictEqual(getData.success, true);
     assert.strictEqual(getData.record.verificationId, verifId);
 
-    // 6. Admin Review: Approve verification
-    const adminToken = 'tok_api_admin_' + Date.now();
-    repo.saveSession({
-      token: adminToken,
-      userId: 'usr_api_wh_admin',
-      partyId: treasuryId,
-      roles: ['MADOX_ADMIN'],
-      createdAt: new Date().toISOString(),
-      lastActivityAt: new Date().toISOString(),
-      expiresAt: new Date(Date.now() + 86400000).toISOString()
-    });
-
+    // 6. Admin Review: Approve verification (using authenticated platform administrator session)
     const reviewRes = await fetch(`${baseUrl}/api/v1/farmer/verification/review`, {
       method: 'POST',
       headers: {

@@ -1419,19 +1419,29 @@ export class SystemIntegrationsService {
     timestampSeconds?: number
   ): string {
     const secret = this.resolveWebhookSigningSecret(integrationCode);
+    if (!secret) {
+      throw new Error(`Webhook signing secret is not configured for '${integrationCode}'.`);
+    }
     const signingInput =
       timestampSeconds !== undefined ? `${timestampSeconds}.${rawPayload}` : rawPayload;
     return crypto.createHmac('sha256', secret).update(signingInput, 'utf8').digest('hex');
   }
 
+  /**
+   * SECURITY: Never fall back to a hardcoded or predictable signing secret.
+   * Secrets must be supplied explicitly via environment configuration; when
+   * absent, callers fail closed (signature generation throws and verification
+   * rejects the webhook).
+   */
   private resolveWebhookSigningSecret(integrationCode: string): string {
-    if (integrationCode === 'SUDO_AFRICA') {
-      return process.env.SUDO_WEBHOOK_SECRET || 'sudo_whsec_madox_agri_2026_key';
-    }
-    if (integrationCode === 'MADOX_SANDBOX') {
-      return process.env.MADOX_SANDBOX_WEBHOOK_SECRET || 'sandbox_whsec_madox_agri_2026_key';
-    }
-    return `madox_whsec_${integrationCode.toLowerCase()}`;
+    const code = String(integrationCode || '').trim().toUpperCase();
+    const envVarByCode: Record<string, string> = {
+      SUDO_AFRICA: 'SUDO_WEBHOOK_SECRET',
+      MADOX_SANDBOX: 'MADOX_SANDBOX_WEBHOOK_SECRET'
+    };
+    const envVarName = envVarByCode[code];
+    if (!envVarName) return '';
+    return (process.env[envVarName] || '').trim();
   }
 
   public async verifyAndProcessWebhook(input: {
@@ -1576,7 +1586,33 @@ export class SystemIntegrationsService {
       }
     }
 
-    // 3. Constant-time HMAC signature verification
+    // 3. Constant-time HMAC signature verification (fail closed without configured secret)
+    if (!this.resolveWebhookSigningSecret(entry.integrationCode)) {
+      entry.healthMetrics.webhooksFailed += 1;
+      entry.healthMetrics.lastFailureAt = now;
+      entry.healthMetrics.lastErrorCategory = 'CONFIGURATION_ERROR';
+      entry.healthMetrics.lastSanitizedErrorMessage = 'Webhook signing secret is not configured';
+      this.repo.saveIntegration(entry);
+
+      this.recordWebhookCallLog(entry, {
+        correlationId,
+        statusCode: 503,
+        succeeded: false,
+        latencyMs: Date.now() - startMs,
+        errorCategory: 'CONFIGURATION_ERROR',
+        sanitizedErrorMessage: 'Webhook signature verification is unavailable because no signing secret is configured.',
+        payload: parsedPayload
+      });
+
+      return {
+        processed: false,
+        isDuplicate: false,
+        statusCode: 503,
+        errorCategory: 'CONFIGURATION_ERROR',
+        message: `Webhook signing secret is not configured for '${entry.integrationCode}'.`
+      };
+    }
+
     const providedSig = (input.signatureHeader || '').trim().replace(/^sha256=/i, '');
     const expectedRawSig = this.computeWebhookHmacSignature(entry.integrationCode, input.rawBody);
     const expectedTsSig =

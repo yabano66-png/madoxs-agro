@@ -15,6 +15,7 @@
 import { randomUUID, randomBytes, pbkdf2Sync, timingSafeEqual } from 'node:crypto';
 import type { MatipRepository } from '../database/in-memory-store.ts';
 import { AuthorizationService } from './authorization-service.ts';
+import type { AuthorizationContext } from '../types/authorization.ts';
 import { AutomaticCalculationEngine } from '../core/ace.ts';
 import { PaymentProviderRegistry } from './payment-provider-adapter.ts';
 import { SudoAfricaPaymentAdapter } from './sudo-africa-adapter.ts';
@@ -191,19 +192,29 @@ export class SettlementReconciliationService {
   }
 
   private checkPermission(
-    auth: AuthContext | undefined,
+    auth: (AuthContext | AuthorizationContext) | undefined,
     action: ActionCode,
     resource: ResourceCode = 'settlements',
     targetPartyId?: string
   ): void {
-    if (!auth) return;
-    const effectiveTargetPartyId = targetPartyId || auth.user.partyId;
+    if (!auth) {
+      throw new Error('Access Denied: Authentication required for settlement and wallet operations.');
+    }
+    const nestedUser = (auth as AuthContext).user;
+    const userId = nestedUser?.userId || (auth as AuthorizationContext).userId;
+    const partyId = nestedUser?.partyId || (auth as AuthorizationContext).partyId;
+    const organizationId = nestedUser?.organizationId || (auth as AuthorizationContext).organizationId;
+    if (!userId) {
+      throw new Error('Access Denied: Authentication required for settlement and wallet operations.');
+    }
+    const roles = auth.roles || [];
+    const effectiveTargetPartyId = targetPartyId || partyId;
     this.authService.enforce(
       {
-        userId: auth.user.userId,
-        partyId: auth.user.partyId,
-        roles: auth.roles,
-        organizationId: auth.user.organizationId
+        userId,
+        partyId: partyId || '',
+        roles,
+        organizationId
       },
       action,
       resource,
@@ -232,7 +243,64 @@ export class SettlementReconciliationService {
     });
 
     if (rules.length === 0) {
-      throw new Error(`No active fee rules configured for transaction type '${input.transactionType}'.`);
+      // Fallback to platform-configured baseline fee (business_rules.default_platform_service_fee_bps, 100 bps = 1%)
+      const bps = this.repository.getEffectiveConfigNumber(
+        'business_rules.default_platform_service_fee_bps',
+        {
+          organizationId: input.organizationId,
+          projectId: input.projectId,
+          operationalContextId: input.operationalContextId
+        },
+        150
+      );
+      const ratePct = AutomaticCalculationEngine.round2(bps / 100);
+      const roundedBase = AutomaticCalculationEngine.round2(Math.max(0, input.baseAmount));
+      const effectiveRatePct = input.overrideRate !== undefined ? input.overrideRate : ratePct;
+      const effectiveFixed = input.overrideFixed !== undefined ? input.overrideFixed : 0;
+      const calculatedFee = input.isExempt
+        ? 0
+        : AutomaticCalculationEngine.round2(effectiveFixed + roundedBase * (effectiveRatePct / 100));
+      const effectiveDate = input.date || new Date().toISOString();
+      return {
+        calculationId: `calc_cfg_${randomUUID().slice(0, 8)}`,
+        ruleId: 'CONFIG_DEFAULT_FEE',
+        ruleVersion: 1,
+        transactionType: input.transactionType,
+        calculationBaseAmount: roundedBase,
+        rateApplied: effectiveRatePct,
+        fixedApplied: effectiveFixed,
+        calculatedFee,
+        currency: this.repository.getEffectiveConfigValue<string>(
+          'general.default_currency',
+          { organizationId: input.organizationId, projectId: input.projectId },
+          'NGN'
+        ),
+        roundingMethod: 'HALF_UP_2DP',
+        isExempt: Boolean(input.isExempt),
+        overrideReason: input.overrideReason,
+        overriddenByUserId: auth?.user.userId,
+        effectiveDate,
+        lineage: {
+          ruleId: 'CONFIG_DEFAULT_FEE',
+          ruleCode: 'CONFIG_DEFAULT_FEE',
+          ruleVersion: 1,
+          scopeApplied: 'PLATFORM_DEFAULT',
+          baseAmount: roundedBase,
+          percentageRate: effectiveRatePct,
+          fixedComponent: effectiveFixed,
+          uncappedFee: calculatedFee,
+          finalFee: calculatedFee,
+          currency: this.repository.getEffectiveConfigValue<string>(
+            'general.default_currency',
+            { organizationId: input.organizationId, projectId: input.projectId },
+            'NGN'
+          ),
+          roundingMethod: 'HALF_UP_2DP',
+          effectiveDate,
+          isExempt: Boolean(input.isExempt),
+          overrideReason: input.overrideReason
+        }
+      };
     }
 
     return AutomaticCalculationEngine.evaluateFeeRules(input.baseAmount, rules, {
@@ -427,10 +495,15 @@ export class SettlementReconciliationService {
         );
       }
 
+      const defaultCurrency = this.repository.getEffectiveConfigValue<string>(
+        'general.default_currency',
+        { organizationId: targetOrder.organizationId, projectId: targetOrder.projectId },
+        'NGN'
+      );
       grossAmount = targetOrder.subtotal || targetOrder.totalOrderValue;
       payerPartyId = targetOrder.buyerPartyId;
       beneficiaryPartyId = targetOrder.vendorPartyId;
-      currency = targetOrder.currency || 'NGN';
+      currency = targetOrder.currency || defaultCurrency;
       orderNumber = targetOrder.orderNumber;
 
       const vendorParty = this.repository.getParty(beneficiaryPartyId);
@@ -443,7 +516,11 @@ export class SettlementReconciliationService {
       grossAmount = ticket.calcTotalPayableValue;
       payerPartyId = ticket.buyerPartyId || 'pty_madox_treasury';
       beneficiaryPartyId = ticket.farmerPartyId;
-      currency = 'NGN';
+      currency = this.repository.getEffectiveConfigValue<string>(
+        'general.default_currency',
+        { organizationId: (ticket as any).organizationId, projectId: (ticket as any).projectId },
+        'NGN'
+      );
       const farmerParty = this.repository.getParty(beneficiaryPartyId);
       beneficiaryName = farmerParty?.legalName || 'Farmer Producer';
     }
@@ -1272,14 +1349,18 @@ export class SettlementReconciliationService {
    * Ensures a party has an authentic zero-initialized wallet.
    * Never fabricates or seeds demo balances.
    */
-  public getOrCreateAuthenticWallet(partyId: string, currency = 'NGN'): Wallet {
+  public getOrCreateAuthenticWallet(partyId: string, currency?: string): Wallet {
     let wallet = this.repository.getWalletByPartyId(partyId);
     if (!wallet) {
       const now = new Date().toISOString();
       wallet = {
         walletId: `wal_${randomUUID()}`,
         partyId,
-        currency,
+        currency: currency || this.repository.getEffectiveConfigValue<string>(
+          'general.default_currency',
+          undefined,
+          'NGN'
+        ),
         availableBalance: 0,
         escrowLockedBalance: 0,
         reservedWithdrawalBalance: 0,
@@ -1301,7 +1382,9 @@ export class SettlementReconciliationService {
    * and reserved in-flight withdrawal funds, with full itemized calculation breakdowns.
    */
   private enforcePartyAndOrgAccess(targetPartyId: string, auth?: AuthContext, actionLabel = 'access'): void {
-    if (!auth) return;
+    if (!auth || !auth.user) {
+      throw new Error(`Access Denied: Authentication required to ${actionLabel} financial records.`);
+    }
     if (auth.roles.includes('MADOX_ADMIN') || auth.roles.includes('FINANCIER')) {
       return;
     }
@@ -1805,6 +1888,16 @@ export class SettlementReconciliationService {
     if (party.kycStatus === 'REJECTED') {
       throw new Error('Withdrawal Denied: Payee KYC verification status is REJECTED.');
     }
+    const requireVerifiedKyc = this.repository.getEffectiveConfigValue<boolean>(
+      'organization.require_verified_kyc_for_payout',
+      undefined,
+      true
+    );
+    if (requireVerifiedKyc && party.kycStatus && party.kycStatus !== 'VERIFIED') {
+      throw new Error(
+        `Withdrawal Denied: Verified KYC is required for settlement payout (current status: ${party.kycStatus}).`
+      );
+    }
 
     const wallet = this.getOrCreateAuthenticWallet(input.partyId);
     if (wallet.isFrozen) {
@@ -1873,17 +1966,14 @@ export class SettlementReconciliationService {
       );
     }
 
-    let feeAmount = 0;
-    try {
-      const feeResult = this.calculateFee({
-        baseAmount: amount,
-        transactionType: 'WITHDRAWAL',
-        organizationId: auth.activeOrganizationId
-      });
-      feeAmount = feeResult.calculatedFee || 0;
-    } catch {
-      feeAmount = 0;
-    }
+    // Fee calculation enforces the caller's settlement read permission. Authorization
+    // failures must propagate (never be swallowed into a zero fee bypass).
+    const feeResult = this.calculateFee({
+      baseAmount: amount,
+      transactionType: 'WITHDRAWAL',
+      organizationId: auth.activeOrganizationId
+    }, auth);
+    let feeAmount = feeResult.calculatedFee || 0;
     if (feeAmount >= amount) {
       throw new Error(`Withdrawal amount (${amount}) must exceed applicable withdrawal fee (${feeAmount}).`);
     }
@@ -1895,7 +1985,13 @@ export class SettlementReconciliationService {
     const availableBalanceAfterReservation = AutomaticCalculationEngine.round2(
       wallet.availableBalance - amount
     );
-    const requiresAdminApproval = amount > this.financierApprovalLimit;
+    const configuredAutoApprovalCap = this.repository.getEffectiveConfigNumber(
+      'business_rules.settlement_auto_approval_cap_ngn',
+      { organizationId: party.organizationId || auth.organization?.organizationId },
+      5000000
+    );
+    const effectiveAutoApprovalCap = Math.min(this.financierApprovalLimit, configuredAutoApprovalCap);
+    const requiresAdminApproval = amount > effectiveAutoApprovalCap;
 
     return {
       partyId: input.partyId,
@@ -2838,7 +2934,24 @@ export class SettlementReconciliationService {
     auth?: AuthContext
   ): WithdrawalRequest {
     this.checkPermission(auth, 'execute', 'settlements');
+    return this.reversePaidWithdrawalInternal(
+      withdrawalId,
+      reason,
+      auth?.user.userId || 'SYSTEM_FINANCE',
+      auth?.roles?.[0]
+    );
+  }
 
+  /**
+   * Internal reversal engine invoked only by an authorized API caller (after checkPermission)
+   * or by the HMAC-verified provider webhook handler.
+   */
+  private reversePaidWithdrawalInternal(
+    withdrawalId: string,
+    reason: string,
+    actorUserId = 'SYSTEM_FINANCE',
+    actorRole?: string
+  ): WithdrawalRequest {
     if (!reason || !String(reason).trim()) {
       throw new Error('A reversal reason is required to record a returned/reversed withdrawal payout.');
     }
@@ -2943,7 +3056,7 @@ export class SettlementReconciliationService {
 
     const prevStatus = withdrawal.status;
     withdrawal.status = 'REVERSED';
-    withdrawal.reversedByUserId = auth?.user.userId || 'SYSTEM_FINANCE';
+    withdrawal.reversedByUserId = actorUserId || 'SYSTEM_FINANCE';
     withdrawal.reversedAt = now;
     withdrawal.reversalReason = cleanReason;
     withdrawal.updatedAt = now;
@@ -2954,7 +3067,7 @@ export class SettlementReconciliationService {
       fromStatus: prevStatus,
       toStatus: 'REVERSED',
       actorUserId: withdrawal.reversedByUserId,
-      actorRole: auth?.roles?.[0],
+      actorRole,
       notes: cleanReason
     });
 
@@ -3081,9 +3194,11 @@ export class SettlementReconciliationService {
       }
       withdrawal.webhookProcessedKeys.push(eventKey);
       this.repository.saveWithdrawalRequest(withdrawal);
-      const reversed = this.reversePaidWithdrawal(
+      const reversed = this.reversePaidWithdrawalInternal(
         withdrawal.withdrawalId,
-        data.reversalReason || data.failureReason || data.narration || `Provider webhook reported ${eventType}`
+        data.reversalReason || data.failureReason || data.narration || `Provider webhook reported ${eventType}`,
+        `WEBHOOK_${providerName}`,
+        'SYSTEM'
       );
       return {
         processed: true,

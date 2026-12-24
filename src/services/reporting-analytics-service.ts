@@ -335,7 +335,11 @@ export class ReportingAnalyticsService {
       : 100.0;
 
     return {
-      currency: 'NGN',
+      currency: this.repo.getEffectiveConfigValue<string>(
+        'general.default_currency',
+        { organizationId: filters.organizationId, projectId: filters.projectId },
+        'NGN'
+      ),
       requestedAmount: AutomaticCalculationEngine.round2(requestedAmount),
       authorizedAmount: AutomaticCalculationEngine.round2(authorizedAmount),
       initiatedAmount: AutomaticCalculationEngine.round2(initiatedAmount),
@@ -927,6 +931,11 @@ export class ReportingAnalyticsService {
       filename,
       recordCount,
       exportedByPartyId: ctx.partyId,
+      timezone: this.repo.getEffectiveConfigValue<string>(
+        'general.default_timezone',
+        { organizationId: filters.organizationId, projectId: filters.projectId },
+        'Africa/Lagos'
+      ),
       filters
     });
 
@@ -967,6 +976,14 @@ export class ReportingAnalyticsService {
       recipientEmails: input.recipientEmails,
       organizationId: input.organizationId || ctx.organizationId,
       projectId: input.projectId || ctx.projectId,
+      timezone: (input as any).timezone || this.repo.getEffectiveConfigValue<string>(
+        'general.default_timezone',
+        {
+          organizationId: input.organizationId || ctx.organizationId,
+          projectId: input.projectId || ctx.projectId
+        },
+        'Africa/Lagos'
+      ),
       isActive: input.isActive ?? true,
       createdByPartyId: ctx.partyId,
       nextRunAt,

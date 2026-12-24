@@ -455,6 +455,18 @@ export class MatipRepository {
     payload: unknown,
     options?: RecordAuditOptions
   ): AuditTrailEvent {
+    // Protected platform invariant (security.enforce_immutable_audit_chain): refuse to operate
+    // with a tampered/disabled audit-chain configuration.
+    const immutableAuditEnforced = this.getEffectiveConfigValue<boolean>(
+      'security.enforce_immutable_audit_chain',
+      undefined,
+      true
+    );
+    if (immutableAuditEnforced === false) {
+      throw new Error(
+        'SECURITY_INVARIANT_VIOLATION: security.enforce_immutable_audit_chain cannot be disabled.'
+      );
+    }
     try {
       const rawObj = (payload && typeof payload === 'object' && !Array.isArray(payload))
         ? (payload as Record<string, unknown>)
@@ -1648,6 +1660,7 @@ export class MatipRepository {
     return org;
   }
   public getOrganization(orgId: string): Organization | undefined { return this.organizations.get(orgId); }
+  public listOrganizations(): Organization[] { return Array.from(this.organizations.values()); }
   public getAllOrganizations(): Organization[] { return Array.from(this.organizations.values()); }
 
   public saveOrgMember(member: OrganizationMember): OrganizationMember {
@@ -7684,12 +7697,8 @@ export class MatipRepository {
             envVarName: 'SUDO_WEBHOOK_SECRET',
             description: 'HMAC-SHA256 signing secret for verifying x-sudo-signature webhook headers',
             isRequiredInProduction: true,
-            isConfigured: hasExplicitSudoWebhook || sudoEnv === 'SANDBOX',
-            statusLabel: hasExplicitSudoWebhook
-              ? 'CONFIGURED'
-              : sudoEnv === 'SANDBOX'
-                ? 'USING_SANDBOX_FALLBACK'
-                : 'MISSING',
+            isConfigured: hasExplicitSudoWebhook,
+            statusLabel: hasExplicitSudoWebhook ? 'CONFIGURED' : 'MISSING',
             lastRotatedAt: '2026-09-15T10:00:00.000Z',
             rotationVersion: 1
           }
@@ -7765,10 +7774,10 @@ export class MatipRepository {
           {
             keyName: 'webhookSecret',
             envVarName: 'MADOX_SANDBOX_WEBHOOK_SECRET',
-            description: 'Deterministic HMAC secret for hermetic sandbox webhook verification',
+            description: 'HMAC secret for hermetic sandbox webhook verification (explicit environment configuration required)',
             isRequiredInProduction: false,
-            isConfigured: true,
-            statusLabel: 'USING_SANDBOX_FALLBACK',
+            isConfigured: Boolean(process.env.MADOX_SANDBOX_WEBHOOK_SECRET && process.env.MADOX_SANDBOX_WEBHOOK_SECRET.trim().length > 0),
+            statusLabel: process.env.MADOX_SANDBOX_WEBHOOK_SECRET && process.env.MADOX_SANDBOX_WEBHOOK_SECRET.trim().length > 0 ? 'CONFIGURED' : 'MISSING',
             lastRotatedAt: seedTime,
             rotationVersion: 1
           }

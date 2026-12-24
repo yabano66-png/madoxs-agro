@@ -154,11 +154,13 @@ export class SudoAfricaPaymentAdapter implements PaymentProviderAdapter {
     const defaultVaultId = isProduction ? 'vdl2xefo5' : 'we0dsa28s';
 
     this.config = {
-      apiKey: customConfig?.apiKey || process.env.SUDO_API_KEY || 'sudo_sbx_sec_madox_test_key_2026',
+      // SECURITY: Never ship hardcoded API credentials. Require explicit configuration.
+      apiKey: customConfig?.apiKey || process.env.SUDO_API_KEY || '',
       environment: isProduction ? 'production' : 'sandbox',
       baseUrl: customConfig?.baseUrl || process.env.SUDO_BASE_URL || defaultBaseUrl,
       vaultId: customConfig?.vaultId || process.env.SUDO_VAULT_ID || defaultVaultId,
-      webhookSecret: customConfig?.webhookSecret || process.env.SUDO_WEBHOOK_SECRET || 'sudo_whsec_madox_agri_2026_key',
+      // SECURITY: Never ship a hardcoded webhook signing secret; require explicit configuration.
+      webhookSecret: customConfig?.webhookSecret || process.env.SUDO_WEBHOOK_SECRET || undefined,
       timeoutMs: customConfig?.timeoutMs || 10000,
       useLiveNetwork: customConfig?.useLiveNetwork ?? (process.env.SUDO_USE_LIVE_NETWORK === 'true')
     };
@@ -493,33 +495,27 @@ export class SudoAfricaPaymentAdapter implements PaymentProviderAdapter {
   }
 
   /**
-   * 6. Webhook Cryptographic Verification:
-   * Supports both:
-   * a) Sudo Header Bearer Token authentication (Authorization: Bearer <secret>)
-   * b) HMAC-SHA256 signature header (`x-sudo-signature` or `x-signature`)
+   * 6. Webhook Cryptographic Verification (HMAC-SHA256 only):
+   * A raw shared secret presented as a bearer token is never accepted; callers must
+   * present a valid hex HMAC-SHA256 of the raw request body.
    */
   public verifyWebhookSignature(rawBody: string, signatureHeader: string, secret?: string): boolean {
     if (!signatureHeader) return false;
-    const activeSecret = secret || this.config.webhookSecret;
+    const activeSecret = secret || this.config.webhookSecret || process.env.SUDO_WEBHOOK_SECRET;
+    if (!activeSecret) return false;
 
-    // Check if header is a direct secret/auth token match
-    if (signatureHeader === activeSecret || signatureHeader === `Bearer ${activeSecret}`) {
-      return true;
-    }
-
-    // Check HMAC-SHA256 signature
+    const normalized = String(signatureHeader).replace(/^sha256=/, '').trim();
     const computedHmac = crypto
       .createHmac('sha256', activeSecret)
       .update(rawBody)
       .digest('hex');
 
     try {
-      return crypto.timingSafeEqual(
-        Buffer.from(signatureHeader, 'hex'),
-        Buffer.from(computedHmac, 'hex')
-      );
+      const provided = Buffer.from(normalized, 'hex');
+      const expected = Buffer.from(computedHmac, 'hex');
+      return provided.length === expected.length && crypto.timingSafeEqual(provided, expected);
     } catch {
-      return signatureHeader === computedHmac;
+      return false;
     }
   }
 
@@ -528,6 +524,7 @@ export class SudoAfricaPaymentAdapter implements PaymentProviderAdapter {
    */
   public generateWebhookSignature(rawBody: string, secret?: string): string {
     const activeSecret = secret || this.config.webhookSecret;
+    if (!activeSecret) throw new Error('Sudo webhook signing secret is not configured.');
     return crypto
       .createHmac('sha256', activeSecret)
       .update(rawBody)

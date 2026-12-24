@@ -214,6 +214,7 @@ export interface ScheduledReportConfig {
   recipientEmails: string[];
   organizationId?: string;
   projectId?: string;
+  timezone?: string;
   isActive: boolean;
   createdByPartyId: string;
   lastRunAt?: string;

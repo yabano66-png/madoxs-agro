@@ -67,7 +67,7 @@ export class MockOtpDeliveryProvider implements OtpDeliveryProvider {
 
   public async sendOtp(destination: string, code: string, channel: 'EMAIL' | 'PHONE'): Promise<boolean> {
     this.dispatchedOtps.push({ destination, code, channel });
-    console.log(`\n📱 [MOCK SMS/EMAIL GATEWAY] Dispatched OTP to ${destination} (${channel}): >>> ${code} <<< (Master Demo Code: 111111)\n`);
+    console.log(`\n📱 [MOCK SMS/EMAIL GATEWAY] Dispatched OTP to ${destination} (${channel}): >>> ${code} <<<\n`);
     return true;
   }
 
@@ -113,6 +113,23 @@ export class AuthService {
   public static verifyPassword(password: string, hash: string, salt: string): boolean {
     const computed = crypto.pbkdf2Sync(password, salt, 100000, 64, 'sha512').toString('hex');
     return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(computed, 'hex'));
+  }
+
+  /**
+   * Returns a response-safe copy of a user record with credential and internal security fields removed.
+   */
+  public static sanitizeUser<T extends Record<string, any> | undefined | null>(user: T): any {
+    if (!user || typeof user !== 'object') return user;
+    const {
+      passwordHash: _passwordHash,
+      salt: _salt,
+      pendingInvitationToken: _pendingInvitationToken,
+      googleId: _googleId,
+      failedLoginAttempts: _failedLoginAttempts,
+      lockedUntil: _lockedUntil,
+      ...safe
+    } = user as Record<string, any>;
+    return safe;
   }
 
   public static validatePasswordPolicy(password: string, confirmPassword?: string): void {
@@ -510,11 +527,8 @@ export class AuthService {
     this.inFlightOtps.add(otp.otpId);
 
     try {
-      // Security hardening: Demo OTP bypass is strictly disabled in production mode
-      const isProduction = process.env.NODE_ENV === 'production';
-      const allowDemoBypass = !isProduction && (process.env.ALLOW_DEMO_OTP === 'true' || process.env.NODE_ENV !== 'production');
-      const isDemoBypass = allowDemoBypass && (code.trim() === '111111' || code.trim() === '123456');
-      if (otp.code !== code.trim() && !isDemoBypass) {
+      // Security hardening: OTP codes must always match exactly. No demo/master bypass exists.
+      if (otp.code !== String(code ?? '').trim()) {
         otp.attemptsRemaining -= 1;
         (otp as any).attempts = (otp.maxAttempts || 5) - otp.attemptsRemaining;
         this.repository.saveOtp(otp);
@@ -1267,25 +1281,7 @@ export class AuthService {
         throw new Error(`Account locked for 15 minutes due to multiple failed login attempts. Please try again in ${remainingMinutes} minute(s).`);
       }
 
-      let isValid = AuthService.verifyPassword(password, user.passwordHash, user.salt);
-      if (!isValid) {
-        // Fallback for standard seeded accounts so either BuyerPassword2026! or RolePassword2026! works
-        const demoPasswords: Record<string, string[]> = {
-          'buyer@madox.com': ['BuyerPassword2026!', 'RolePassword2026!'],
-          'farmer@madox.com': ['FarmerPassword2026!', 'RolePassword2026!'],
-          'vendor@madox.com': ['VendorPassword2026!', 'RolePassword2026!'],
-          'admin@madox.com': ['AdminPassword2026!', 'RolePassword2026!'],
-          'orgadmin@madox.com': ['OrgPassword2026!', 'RolePassword2026!']
-        };
-        const allowed = demoPasswords[email.toLowerCase()];
-        if (allowed && allowed.includes(password)) {
-          isValid = true;
-          // Synchronize password hash
-          const { hash, salt } = AuthService.hashPassword(password);
-          user.passwordHash = hash;
-          user.salt = salt;
-        }
-      }
+      const isValid = AuthService.verifyPassword(password, user.passwordHash, user.salt);
 
       if (!isValid) {
         user.failedLoginAttempts += 1;
@@ -1775,7 +1771,13 @@ export class AuthService {
       createdAt: new Date().toISOString()
     };
     this.repository.savePasswordReset(record);
-    this.repository.recordAudit('PasswordRecovery.Requested', user.userId, { email: user.email, token: resetToken });
+    // SECURITY: Never persist the raw reset token in the audit journal; record only a
+    // one-way fingerprint for traceability.
+    const resetTokenFingerprint = crypto.createHash('sha256').update(resetToken).digest('hex');
+    this.repository.recordAudit('PasswordRecovery.Requested', user.userId, {
+      email: user.email,
+      tokenFingerprint: resetTokenFingerprint
+    });
 
     // Deliver security challenge via notification provider
     const destination = user.email || user.phoneNumber;
@@ -1986,10 +1988,17 @@ export class AuthService {
     }
 
     // 2. Inactivity / idle timeout check (30 minutes) — skipped for persistent (rememberMe) sessions
+    // 2. Inactivity / idle timeout check — consumed from security.session_idle_timeout_minutes (default 30 minutes)
+    //    skipped for persistent (rememberMe) sessions
+    const idleTimeoutMinutes = this.repository.getEffectiveConfigNumber(
+      'security.session_idle_timeout_minutes',
+      undefined,
+      30
+    );
     const lastActivity = session.lastActivityAt
       ? new Date(session.lastActivityAt).getTime()
       : new Date(session.createdAt || session.expiresAt).getTime();
-    if (!session.rememberMe && now - lastActivity > 30 * 60 * 1000) {
+    if (!session.rememberMe && now - lastActivity > idleTimeoutMinutes * 60 * 1000) {
       this.repository.deleteSession(token);
       this.repository.recordAudit('Session.IdleTimeout', session.userId, { token, idleDurationMs: now - lastActivity });
       return undefined;

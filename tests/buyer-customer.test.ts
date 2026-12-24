@@ -1,5 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
+import { createHmac } from 'node:crypto';
 import { MatipRepository } from '../src/database/in-memory-store.ts';
 import { BuyerCustomerService } from '../src/services/buyer-customer-service.ts';
 import { renderCustomerCheckoutView } from '../src/ui/views/payment-views.ts';
@@ -8,7 +9,10 @@ import type { MarketplaceListing } from '../src/types/entities.ts';
 
 describe('MATIP Module 19 — Buyer & Customer Panel', () => {
   const repo = new MatipRepository();
-  const bcService = new BuyerCustomerService(repo);
+  const webhookSecret = 'buyer_customer_test_webhook_secret_2026';
+  const bcService = new BuyerCustomerService(repo, webhookSecret);
+  const signWebhook = (rawPayload: string) =>
+    createHmac('sha256', webhookSecret).update(rawPayload).digest('hex');
 
   let buyerContext: AuthContext;
   let supplierContext: AuthContext;
@@ -89,8 +93,30 @@ describe('MATIP Module 19 — Buyer & Customer Panel', () => {
     }, /Insufficient quantity available/);
   });
 
-  test('C. should handle successful payment webhook and confirm order', () => {
-    const order = bcService.processPaymentWebhook(intentId, 'SUCCEEDED');
+  test('C. rejects unsigned/forged payment webhooks and confirms order on valid HMAC signature', () => {
+    const rawPayload = JSON.stringify({ intentId, status: 'SUCCEEDED' });
+
+    // Missing signature, forged signature, and unconfigured secret must all fail closed.
+    assert.throws(
+      () => bcService.processPaymentWebhook(intentId, 'SUCCEEDED'),
+      /Unauthorized webhook/
+    );
+    assert.throws(
+      () => bcService.processPaymentWebhook(intentId, 'SUCCEEDED', rawPayload, 'forged-signature'),
+      /Unauthorized webhook/
+    );
+    const unconfiguredService = new BuyerCustomerService(repo);
+    assert.throws(
+      () => unconfiguredService.processPaymentWebhook(intentId, 'SUCCEEDED', rawPayload, signWebhook(rawPayload)),
+      /Unauthorized webhook/
+    );
+
+    const order = bcService.processPaymentWebhook(
+      intentId,
+      'SUCCEEDED',
+      rawPayload,
+      signWebhook(rawPayload)
+    );
     assert.strictEqual(order.status, 'CONFIRMED');
     
     const intent = (repo as any).paymentIntents.get(intentId);
@@ -100,11 +126,18 @@ describe('MATIP Module 19 — Buyer & Customer Panel', () => {
   test('D. should handle failed payment webhook, cancel order and restore stock', () => {
     // Create new checkout
     const { order, paymentIntent } = bcService.checkout(listingId, 10, buyerContext);
+    assert.strictEqual(order.status, 'DRAFT');
     
     const listingBeforeFail = (repo as any).marketplaceListings.get(listingId);
     assert.strictEqual(listingBeforeFail.availableQuantityMt, 70); // 80 - 10
 
-    const updatedOrder = bcService.processPaymentWebhook(paymentIntent.intentId, 'FAILED');
+    const rawPayload = JSON.stringify({ intentId: paymentIntent.intentId, status: 'FAILED' });
+    const updatedOrder = bcService.processPaymentWebhook(
+      paymentIntent.intentId,
+      'FAILED',
+      rawPayload,
+      signWebhook(rawPayload)
+    );
     assert.strictEqual(updatedOrder.status, 'CANCELLED');
 
     const listingAfterFail = (repo as any).marketplaceListings.get(listingId);

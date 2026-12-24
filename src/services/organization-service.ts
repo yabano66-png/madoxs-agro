@@ -13,6 +13,45 @@ export class OrganizationService {
   }
 
   /**
+   * Lists organizations visible to the caller. Non-admin callers only see their own
+   * organization(s); every candidate is authorized through the central RBAC engine.
+   */
+  public listOrganizations(context: AuthContext): Array<Record<string, any>> {
+    if (!context?.user?.userId) {
+      throw new Error('Authentication required to list organizations.');
+    }
+    const roles = context.roles || [];
+    const callerOrgId = context.organization?.organizationId;
+    const authzContext = {
+      userId: context.user.userId,
+      partyId: context.user.partyId,
+      roles,
+      organizationId: callerOrgId
+    };
+    return this.repository.listOrganizations()
+      .filter(org => {
+        if (roles.includes('MADOX_ADMIN')) return true;
+        if (callerOrgId && org.organizationId === callerOrgId) return true;
+        if (org.partyId && org.partyId === context.user.partyId) return true;
+        return this.authService.can(authzContext, 'read', 'organizations', {
+          targetOrganizationId: org.organizationId
+        }).allowed;
+      })
+      .map(org => ({
+        organizationId: org.organizationId,
+        partyId: org.partyId,
+        displayName: org.displayName,
+        orgType: org.orgType,
+        registrationNumber: org.registrationNumber,
+        country: org.country,
+        stateProvince: org.stateProvince,
+        status: org.status,
+        websiteUrl: org.websiteUrl,
+        createdAt: org.createdAt
+      }));
+  }
+
+  /**
    * Section 20 - View Organization Profile
    */
   public getOrganizationProfile(orgId: string, context: AuthContext) {

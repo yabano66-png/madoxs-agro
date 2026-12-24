@@ -58,6 +58,21 @@ export class MarketReadinessService {
     this.bootstrapRegionalDefaults();
   }
 
+  /**
+   * SECURITY: Central role enforcement for configuration-changing market operations.
+   * Never defaults a missing auth context to an administrative role.
+   */
+  private requireMarketRoles(authContext: any, allowedRoles: string[], message: string): string {
+    const roles: string[] = authContext?.roles || authContext?.user?.roles || [];
+    if (!authContext || roles.length === 0) {
+      throw new Error(`Access Denied: Authentication required. ${message}`);
+    }
+    if (!roles.some(r => allowedRoles.includes(r))) {
+      throw new Error(message);
+    }
+    return authContext?.userId || authContext?.user?.userId || authContext?.partyId || 'unknown';
+  }
+
   // ============================================================
   // 1. MULTI-CURRENCY SUPPORT ENGINE
   // ============================================================
@@ -349,10 +364,11 @@ export class MarketReadinessService {
     },
     authContext: any
   ): ExchangeRateRecord {
-    const roles: string[] = authContext?.roles || authContext?.user?.roles || ['MADOX_ADMIN'];
-    if (!roles.includes('MADOX_ADMIN') && !roles.includes('FINANCIER')) {
-      throw new Error('Access Denied: Only MADOX_ADMIN or FINANCIER can manage exchange rates.');
-    }
+    this.requireMarketRoles(
+      authContext,
+      ['MADOX_ADMIN', 'FINANCIER'],
+      'Access Denied: Only MADOX_ADMIN or FINANCIER can manage exchange rates.'
+    );
 
     const from = input.fromCurrency.toUpperCase();
     const to = input.toCurrency.toUpperCase();
@@ -417,9 +433,9 @@ export class MarketReadinessService {
 
   public setExchangeRate(
     input: any,
-    actorPartyId?: string
+    authContext: any
   ): ExchangeRateRecord {
-    return this.saveExchangeRate(input, { userId: actorPartyId || 'usr_admin', roles: ['MADOX_ADMIN'] });
+    return this.saveExchangeRate(input, authContext);
   }
 
   /**
@@ -590,10 +606,11 @@ export class MarketReadinessService {
     input: Omit<CommodityPackagingDefinition, 'definitionId' | 'createdAt'>,
     authContext: any
   ): CommodityPackagingDefinition {
-    const roles: string[] = authContext?.roles || authContext?.user?.roles || ['MADOX_ADMIN'];
-    if (!roles.includes('MADOX_ADMIN') && !roles.includes('ORGANIZATION_ADMIN') && !roles.includes('QUALITY_INSPECTOR')) {
-      throw new Error('Access Denied: Only Administrators or Quality Inspectors can configure packaging standards.');
-    }
+    this.requireMarketRoles(
+      authContext,
+      ['MADOX_ADMIN', 'ORGANIZATION_ADMIN', 'QUALITY_INSPECTOR'],
+      'Access Denied: Only Administrators or Quality Inspectors can configure packaging standards.'
+    );
 
     const c = input.commodityCode.toUpperCase();
     const u = input.packagingUnit.toUpperCase();
@@ -635,7 +652,7 @@ export class MarketReadinessService {
 
   public registerPackagingDefinition(
     input: any,
-    actorPartyId?: string
+    authContext: any
   ): CommodityPackagingDefinition {
     const commodityCode = input.commodityCode;
     const packagingUnit = input.packagingUnit || input.unitCode;
@@ -656,7 +673,7 @@ export class MarketReadinessService {
         effectiveDate: input.effectiveDate || new Date().toISOString(),
         sourceReference: input.sourceReference || input.description || 'Packaging Standard'
       },
-      { userId: actorPartyId || 'usr_admin', roles: ['MADOX_ADMIN'] }
+      authContext
     );
   }
 
@@ -984,7 +1001,7 @@ export class MarketReadinessService {
 
   public setRegionalConfig(
     input: any,
-    actorPartyId?: string
+    authContext: any
   ): RegionalConfig & {
     tier: 'PROJECT' | 'ORGANIZATION' | 'COUNTRY' | 'PLATFORM_DEFAULT';
     preferredMassUnit: MeasurementUnitCode;
@@ -992,6 +1009,11 @@ export class MarketReadinessService {
     preferredVolumeUnit: MeasurementUnitCode;
     withholdingTaxRatePercent?: number;
   } {
+    this.requireMarketRoles(
+      authContext,
+      ['MADOX_ADMIN', 'ORGANIZATION_ADMIN'],
+      'Access Denied: Only MADOX_ADMIN or ORGANIZATION_ADMIN can configure regional parameters.'
+    );
     const countryCode = input.countryCode || 'NG';
     const configId = input.configId || input.id || `reg_${countryCode.toLowerCase()}_${Date.now()}`;
     const defaultMassUnit = input.defaultMassUnit || input.preferredMassUnit || 'KG';
@@ -1049,11 +1071,7 @@ export class MarketReadinessService {
     input: Partial<RegionalConfig> & { countryCode: string; organizationId?: string; projectId?: string },
     authContext: any
   ): RegionalConfig {
-    const roles: string[] = authContext?.roles || authContext?.user?.roles || ['MADOX_ADMIN'];
-    if (!roles.includes('MADOX_ADMIN') && !roles.includes('ORGANIZATION_ADMIN')) {
-      throw new Error('Access Denied: Only MADOX_ADMIN or ORGANIZATION_ADMIN can configure regional parameters.');
-    }
-    return this.setRegionalConfig(input, authContext?.userId);
+    return this.setRegionalConfig(input, authContext);
   }
 
   // ============================================================

@@ -2,15 +2,29 @@ import { MatipRepository } from '../database/in-memory-store.ts';
 import { AuthorizationService } from './authorization-service.ts';
 import type { AuthContext } from '../types/auth-profile-dashboard.ts';
 import type { MarketplaceListing, Order, OrderItem, PaymentIntent } from '../types/entities.ts';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
 
 export class BuyerCustomerService {
   private repository: MatipRepository;
   private authService: AuthorizationService;
+  private webhookSecret: string;
 
-  constructor(repository: MatipRepository) {
+  constructor(repository: MatipRepository, webhookSecret?: string) {
     this.repository = repository;
     this.authService = new AuthorizationService(repository);
+    this.webhookSecret = webhookSecret ?? (process.env.BUYER_PAYMENT_WEBHOOK_SECRET || process.env.MADOX_WEBHOOK_SECRET || '');
+  }
+
+  /**
+   * Verifies an HMAC-SHA256 signature over the raw webhook payload.
+   * Fails closed when no signing secret is configured.
+   */
+  public verifyWebhookSignature(rawPayload: string, signature?: string): boolean {
+    if (!this.webhookSecret || !signature || typeof rawPayload !== 'string') return false;
+    const expected = createHmac('sha256', this.webhookSecret).update(rawPayload).digest('hex');
+    const a = Buffer.from(expected, 'utf8');
+    const b = Buffer.from(String(signature).replace(/^sha256=/, '').trim(), 'utf8');
+    return a.length === b.length && timingSafeEqual(a, b);
   }
 
   // =====================================
@@ -185,9 +199,14 @@ export class BuyerCustomerService {
 
   public processPaymentWebhook(
     intentId: string,
-    status: 'SUCCEEDED' | 'FAILED'
+    status: 'SUCCEEDED' | 'FAILED',
+    rawPayload?: string,
+    signature?: string
   ): Order {
-    // In reality, this would be highly secured, checking signatures, and not taking raw context.
+    // SECURITY: Only process webhook events carrying a valid HMAC signature over the raw payload.
+    if (!this.verifyWebhookSignature(rawPayload ?? '', signature)) {
+      throw new Error('Unauthorized webhook: invalid or missing signature.');
+    }
     const intentsMap = (this.repository as any).paymentIntents as Map<string, PaymentIntent> | undefined;
     if (!intentsMap) throw new Error('No payment intents found.');
     

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Madox Agricultural Transaction & Intelligence Platform (MATIP)
  * Module 4 & 5 — Internationalization & Multi-Language Engine (i18n)
  * (c) Madox Consulting Ltd. All Rights Reserved.
@@ -102,9 +102,6 @@ export const TRANSLATION_DICTIONARY: Record<LanguageCode, Record<string, string>
     // OTP / Verification
     "Verify Your Account": "Tabbatar da Asusunka",
     "Enter the 6-digit cryptographic verification code dispatched to your phone.": "Shigar da lambar sirri mai lambobi 6 da aka tura zuwa wayarka.",
-    "Demo / Sandbox Mode": "Yanayin Gwaji / Sandbox",
-    "SMS gateway simulation is active. Enter master demo code 111111 or click Auto-fill to activate immediately.": "Tsarin kwaikwayon SMS yana aiki. Shigar da babban lambar gwaji 111111 ko danna Cika Nan Take don kunna asusunka nan take.",
-    "Auto-fill 111111": "Cika Nan Take (111111)",
     "Auto-fill": "Cika Nan Take",
     "Verify Account & Proceed": "Tabbatar da Asusu & Ci gaba",
     "Resend Code": "Sake Aika Lamba",
@@ -282,9 +279,6 @@ export const TRANSLATION_DICTIONARY: Record<LanguageCode, Record<string, string>
     // OTP / Verification
     "Verify Your Account": "Daju Akọọlẹ Rẹ",
     "Enter the 6-digit cryptographic verification code dispatched to your phone.": "Tẹ koodu iṣeduro oni-nọmba 6 ti a firanṣẹ si foonu rẹ.",
-    "Demo / Sandbox Mode": "Ipo Idanwo / Sandbox",
-    "SMS gateway simulation is active. Enter master demo code 111111 or click Auto-fill to activate immediately.": "Eto idanwo SMS n ṣiṣẹ. Tẹ koodu idanwo 111111 tabi tẹ Fikun Lẹsẹkẹsẹ lati ṣiṣẹ lẹsẹkẹsẹ.",
-    "Auto-fill 111111": "Fikun Lẹsẹkẹsẹ (111111)",
     "Auto-fill": "Fikun Lẹsẹkẹsẹ",
     "Verify Account & Proceed": "Daju Akọọlẹ & Tẹsiwaju",
     "Resend Code": "Tun Koodu Ransẹ",
@@ -462,9 +456,6 @@ export const TRANSLATION_DICTIONARY: Record<LanguageCode, Record<string, string>
     // OTP / Verification
     "Verify Your Account": "Nyochaa Akaụntụ Gị",
     "Enter the 6-digit cryptographic verification code dispatched to your phone.": "Tinye koodu nyocha ọnụọgụ 6 e zigara na ekwentị gị.",
-    "Demo / Sandbox Mode": "Ọnọdụ Nnwale / Sandbox",
-    "SMS gateway simulation is active. Enter master demo code 111111 or click Auto-fill to activate immediately.": "Ọrụ SMS nnwale na-arụ ọrụ. Tinye koodu 111111 ma ọ bụ pịa Dejupụta Ọsọ Ọsọ iji rụọ ọrụ ozugbo.",
-    "Auto-fill 111111": "Dejupụta Ọsọ Ọsọ (111111)",
     "Auto-fill": "Dejupụta Ọsọ Ọsọ",
     "Verify Account & Proceed": "Nyochaa Akaụntụ & Gaa n'ihu",
     "Resend Code": "Zipu Koodu Ọzọ",

@@ -37,6 +37,11 @@ describe('MAIP Phase 5 — Global Agricultural Market Readiness & Explainable In
   let adminToken: string;
   let adminUserId: string;
   let adminPartyId: string;
+  const adminAuthCtx = {
+    userId: 'usr_admin_p5',
+    partyId: 'party_admin_p5',
+    roles: ['MADOX_ADMIN']
+  };
 
   const requestHelper = async (
     urlPath: string,
@@ -205,7 +210,7 @@ describe('MAIP Phase 5 — Global Agricultural Market Readiness & Explainable In
         source: 'Historical Stale Source',
         effectiveDate: sixtyDaysAgo,
         isVerified: true
-      }, adminPartyId);
+      }, adminAuthCtx);
 
       // Attempting conversion without allowStale must throw STALE_EXCHANGE_RATE
       assert.throws(() => {
@@ -324,7 +329,7 @@ describe('MAIP Phase 5 — Global Agricultural Market Readiness & Explainable In
         organizationId: 'org_cadbury',
         projectId: 'proj_organic_tomato',
         description: 'Specially padded 20kg export tomato crates'
-      }, adminPartyId);
+      }, adminAuthCtx);
 
       // When queried with project context, should use 20 KG/crate
       const projConversion = marketService.convertUnit(10, 'CRATE', 'KG', {
@@ -387,7 +392,7 @@ describe('MAIP Phase 5 — Global Agricultural Market Readiness & Explainable In
         taxAuthorityName: 'Global Revenue Hub',
         withholdingTaxRatePercent: 5,
         permittedTransactionTypes: ['COMMODITY_ORDER', 'ESCROW_PAYMENT', 'QUALITY_DISPUTE']
-      }, adminPartyId);
+      }, adminAuthCtx);
 
       const orgConfig = marketService.getRegionalConfig({
         organizationId: 'org_global_traders',
@@ -420,7 +425,7 @@ describe('MAIP Phase 5 — Global Agricultural Market Readiness & Explainable In
         taxAuthorityName: 'Kano State Internal Revenue Service',
         withholdingTaxRatePercent: 2.5,
         permittedTransactionTypes: ['COMMODITY_ORDER', 'ESCROW_PAYMENT']
-      }, adminPartyId);
+      }, adminAuthCtx);
 
       const projConfig = marketService.getRegionalConfig({
         organizationId: 'org_global_traders',
